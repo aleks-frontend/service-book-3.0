@@ -16,8 +16,6 @@
     "prisma:seed": "prisma db seed",
     "staff:create": "tsx src/scripts/createStaffMember.ts",
     "seed:demo": "tsx src/scripts/seedDemo.ts",
-    "seed:dummy-services": "tsx src/scripts/seedDummyServices.ts",
-    "seed:dummy-actions": "tsx src/scripts/seedDummyActions.ts",
     "import:legacy": "tsx src/scripts/importLegacy.ts",
     "eval:ai-polish": "tsx src/scripts/aiPolishEval.ts"
   },

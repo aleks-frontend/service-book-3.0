@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import request from "supertest";
 import type TestAgent from "supertest/lib/agent.js";
 import { createApp } from "../src/app.js";
-import { DemoSeedRefusedError, seedDemoData } from "../src/lib/demoSeed/seedDemoData.js";
+import {
+  DemoResetRefusedError,
+  DemoSeedRefusedError,
+  seedDemoData,
+} from "../src/lib/demoSeed/seedDemoData.js";
 import { prisma } from "../src/lib/prisma.js";
 import { authenticatedAgent } from "./helpers.js";
 import { MemoryPhotoStorage } from "./memoryPhotoStorage.js";
@@ -465,5 +469,98 @@ describe("demo seed", { timeout: 60_000 }, () => {
     const second = await snapshot();
 
     expect(second).toEqual(first);
+  }, 60_000);
+
+  describe("--reset", () => {
+    const allowed = { ALLOW_DEMO_RESET: "true" };
+
+    it("is refused without ALLOW_DEMO_RESET=true and changes nothing", async () => {
+      const { agent, storage } = await seed();
+      const before = (await allServices(agent)).length;
+      storage.objects.set("demo-photo", { bytes: Buffer.from("x"), type: "image/jpeg" });
+
+      for (const env of [{}, { ALLOW_DEMO_RESET: "1" }, { ALLOW_DEMO_RESET: "false" }]) {
+        await expect(seedDemoData(prisma, storage, { reset: true, env })).rejects.toBeInstanceOf(
+          DemoResetRefusedError,
+        );
+      }
+
+      expect(await allServices(agent)).toHaveLength(before);
+      expect(storage.objects.has("demo-photo")).toBe(true);
+    });
+
+    it("wipes and re-seeds when allowed, keeping staff members and their session", async () => {
+      const { agent, storage } = await seed();
+      await agent.post("/api/customers").send({ name: "Marko", phone: "0641234567" }).expect(201);
+
+      await seedDemoData(prisma, storage, { reset: true, env: allowed });
+
+      const customers = await get(agent, "/api/customers");
+      expect(customers.items.some(({ name }: { name: string }) => name === "Marko")).toBe(false);
+      expect((await allServices(agent)).length).toBeGreaterThanOrEqual(24);
+      expect(await prisma.user.count()).toBe(1);
+      expect(await prisma.session.count()).toBe(1);
+    });
+
+    it("works on an empty database too", async () => {
+      const { agent } = await authenticatedAgent();
+
+      await seedDemoData(prisma, new MemoryPhotoStorage(), { reset: true, env: allowed });
+
+      expect((await allServices(agent)).length).toBeGreaterThanOrEqual(24);
+    });
+
+    it("deletes the demo photos from the storage", async () => {
+      const { storage } = await seed();
+      const service = await prisma.service.findFirstOrThrow();
+      const logEntry = await prisma.serviceLogEntry.create({
+        data: { serviceId: service.id, type: "NOTE", text: "Prijem" },
+      });
+      await prisma.photo.create({
+        data: {
+          id: "00000000-0000-4000-8000-000000000001",
+          logEntryId: logEntry.id,
+          position: 0,
+          key: "full.jpg",
+          thumbnailKey: "thumb.jpg",
+          type: "image/jpeg",
+          width: 1,
+          height: 1,
+          size: 1,
+        },
+      });
+      storage.objects.set("full.jpg", { bytes: Buffer.from("a"), type: "image/jpeg" });
+      storage.objects.set("thumb.jpg", { bytes: Buffer.from("b"), type: "image/jpeg" });
+
+      await seedDemoData(prisma, storage, { reset: true, env: allowed });
+
+      expect(storage.objects.has("full.jpg")).toBe(false);
+      expect(storage.objects.has("thumb.jpg")).toBe(false);
+    });
+
+    it("re-seeds the same data as the first run", async () => {
+      const capture = async (agent: TestAgent) => ({
+        services: (await allServices(agent)).map(
+          ({ number, date, status, total, customer, devices }) => ({
+            number,
+            date,
+            status,
+            total,
+            customer: customer.name,
+            devices: devices.map(({ model }) => model),
+          }),
+        ),
+        actions: (await get(agent, "/api/actions")).items.map(
+          ({ name, price }: { name: string; price: number }) => [name, price],
+        ),
+        settings: await get(agent, "/api/settings"),
+      });
+      const { agent, storage } = await seed();
+      const first = await capture(agent);
+
+      await seedDemoData(prisma, storage, { reset: true, env: allowed });
+
+      expect(await capture(agent)).toEqual(first);
+    });
   }, 60_000);
 });
