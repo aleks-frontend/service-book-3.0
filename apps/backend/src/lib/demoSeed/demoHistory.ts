@@ -2,7 +2,11 @@ import type { Random } from "./random.js";
 
 export type DemoStatus = "RECEIVED" | "IN_PROGRESS" | "COMPLETED" | "DELIVERED" | "CANCELLED";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+/** Whether the work is done: Completed (ready for pickup) or Delivered. */
+export function isFinished(status: DemoStatus) {
+  return status === "COMPLETED" || status === "DELIVERED";
+}
+
 /** The history covers this many calendar months, the last one being the run date's. */
 const MONTHS = 36;
 /** Months (counted from the oldest) that stand out, or are quiet, or are almost empty. */
@@ -70,5 +74,3 @@ export function statusFor(random: Random, newerCount: number): DemoStatus {
   }
   return random.chance(0.035) ? "CANCELLED" : "DELIVERED";
 }
-
-export { DAY_MS };

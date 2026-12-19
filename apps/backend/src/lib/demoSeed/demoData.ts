@@ -145,6 +145,8 @@ export const DEVICE_MODELS: Record<DeviceKind, { manufacturer: string | null; mo
 
 /** A fault with what the counter wrote down, the work done and what the customer is told. */
 export type Scenario = {
+  /** Stable key (photo plans point to it), unlike the description, which is only text. */
+  id: string;
   kinds: DeviceKind[];
   description: string;
   report: string;
@@ -154,6 +156,7 @@ export type Scenario = {
 export const SCENARIOS: Scenario[] = [
   {
     kinds: ["laptop"],
+    id: "overheating",
     description: "Pregreva se i gasi",
     report:
       "Očišćen sistem hlađenja od prašine, zamenjena termalna pasta. Temperature su u normali.",
@@ -161,48 +164,56 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     kinds: ["laptop", "desktop"],
+    id: "slow-boot",
     description: "Spor, dugo se pali",
     report: "Ugrađen SSD disk i izvršeno kloniranje sistema. Računar se pali za nekoliko sekundi.",
     work: [{ action: "Ugradnja SSD diska" }, { action: "Kloniranje diska na SSD" }],
   },
   {
     kinds: ["laptop", "desktop"],
+    id: "more-ram",
     description: "Treba više RAM memorije",
     report: "Dodata RAM memorija, sistem testiran bez grešaka.",
     work: [{ action: "Proširenje RAM memorije" }],
   },
   {
     kinds: ["laptop"],
+    id: "keyboard",
     description: "Ne radi tastatura, nedostaju tasteri",
     report: "Zamenjena tastatura. Provereni svi tasteri.",
     work: [{ action: "Zamena tastature na laptopu" }],
   },
   {
     kinds: ["laptop"],
+    id: "broken-screen",
     description: "Razbijen ekran",
     report: "Zamenjen ekran na laptopu, testirano bez mrtvih piksela.",
     work: [{ action: "Dijagnostika" }, { action: "Zamena ekrana na laptopu" }],
   },
   {
     kinds: ["laptop"],
+    id: "hinge",
     description: "Pukla šarka, poklopac se ljulja",
     report: "Zamenjene šarke i učvršćeno kućište.",
     work: [{ action: "Zamena šarki na laptopu" }],
   },
   {
     kinds: ["laptop"],
+    id: "battery",
     description: "Baterija se brzo prazni",
     report: "Zamenjena baterija. Laptop radi oko pet sati bez punjača.",
     work: [{ action: "Zamena baterije na laptopu" }],
   },
   {
     kinds: ["laptop"],
+    id: "loose-charge-port",
     description: "Ne puni se, konektor labav",
     report: "Zamenjen konektor za punjenje, punjenje radi ispravno.",
     work: [{ action: "Dijagnostika" }, { action: "Zamena konektora za punjenje" }],
   },
   {
     kinds: ["desktop"],
+    id: "desktop-wont-start",
     description: "Ne pali se",
     report: "Zamenjeno napajanje, očišćena unutrašnjost računara. Računar radi.",
     work: [
@@ -213,18 +224,21 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     kinds: ["desktop", "laptop"],
+    id: "data-rescue",
     description: "Spasiti podatke sa diska",
     report: "Podaci su spaseni i preneti na novi disk.",
     work: [{ action: "Dijagnostika" }, { action: "Spasavanje podataka" }],
   },
   {
     kinds: ["desktop", "laptop"],
+    id: "viruses",
     description: "Virusi, iskaču reklame",
     report: "Uklonjeni zlonamerni programi, sistem ažuriran.",
     work: [{ action: "Uklanjanje virusa" }],
   },
   {
     kinds: ["desktop", "laptop"],
+    id: "reinstall",
     description: "Reinstalacija Windows-a i programa",
     report: "Instaliran Windows, drajveri i Office paket.",
     work: [
@@ -235,12 +249,14 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     kinds: ["monitor"],
+    id: "monitor",
     description: "Monitor se ne pali, treperi",
     report: "Zamenjeni kondenzatori na napajanju monitora.",
     work: [{ action: "Dijagnostika" }, { action: "Popravka monitora (kondenzatori)" }],
   },
   {
     kinds: ["accessory"],
+    id: "laptop-wont-charge",
     description: "Ne puni laptop",
     report: "Proverena oprema, utvrđeno da je ispravna uz zamenu konektora.",
     work: [{ action: "Dijagnostika" }],

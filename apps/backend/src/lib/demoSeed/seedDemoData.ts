@@ -1,4 +1,4 @@
-import type { PrismaClient } from "../../generated/prisma/client.js";
+import type { Prisma, PrismaClient } from "../../generated/prisma/client.js";
 import { deletePhotoObjects, type PhotoStorage } from "../photoStorage.js";
 import { newPublicToken, nextSequence } from "../serviceNumbers.js";
 import {
@@ -14,7 +14,7 @@ import {
   STREETS,
   type DeviceKind,
 } from "./demoData.js";
-import { planServiceDates, statusFor } from "./demoHistory.js";
+import { isFinished, planServiceDates, statusFor, type DemoStatus } from "./demoHistory.js";
 import { planLog } from "./demoLog.js";
 import { loadDemoPhoto, newPhotoKeys, PHOTO_NOTES } from "./demoPhotos.js";
 import { demoShopImages } from "./demoShopImages.js";
@@ -53,25 +53,44 @@ export type SeedDemoOptions = {
 /**
  * Removes the domain data (customers, devices, actions, services with their
  * lines, log entries and photo rows, the service number counter, the Settings
- * row) and deletes the photos' objects from the storage. Keeps staff members,
- * sessions and accounts. No opt-in check here: `seedDemoData` makes it.
+ * row) inside the caller's transaction, so a failed re-seed rolls the wipe back.
+ * Keeps staff members, sessions and accounts. Returns the removed photos' keys:
+ * their objects are the caller's to delete once the transaction has committed.
  */
-async function resetDemoData(db: PrismaClient, photoStorage: PhotoStorage) {
-  const photos = await db.photo.findMany({ select: { key: true, thumbnailKey: true } });
-  await db.$transaction([
-    db.service.deleteMany(), // takes its devices links, lines, log entries and photo rows along
-    db.device.deleteMany(),
-    db.customer.deleteMany(),
-    db.action.deleteMany(),
-    db.serviceNumberCounter.deleteMany(),
-    db.settings.deleteMany(),
-  ]);
-  // After the commit, so a failed wipe never loses the bytes of photos that are still listed.
-  await deletePhotoObjects(photoStorage, photos);
+async function wipeDomainData(tx: Prisma.TransactionClient) {
+  const photos = await tx.photo.findMany({ select: { key: true, thumbnailKey: true } });
+  await tx.service.deleteMany(); // takes its devices links, lines, log entries and photo rows along
+  await tx.device.deleteMany();
+  await tx.customer.deleteMany();
+  await tx.action.deleteMany();
+  await tx.serviceNumberCounter.deleteMany();
+  await tx.settings.deleteMany();
+  return photos;
 }
 
 const CUSTOMER_COUNT = 120;
 const SERVICE_COUNT = 400;
+
+/** The customers' names, phone numbers and the like are worked out from their index. */
+const HUNGARIAN_EVERY = 8;
+const isHungarian = (index: number) => index % HUNGARIAN_EVERY === HUNGARIAN_EVERY - 1;
+
+function customerName(index: number) {
+  if (isHungarian(index)) {
+    return HUNGARIAN_NAMES[Math.floor(index / HUNGARIAN_EVERY) % HUNGARIAN_NAMES.length];
+  }
+  // Steps coprime to the list lengths, so first and last names mix without repeating early.
+  const first = FIRST_NAMES[(index * 5 + 3) % FIRST_NAMES.length];
+  const last = LAST_NAMES[(index * 7 + 1) % LAST_NAMES.length];
+  return `${first} ${last}`;
+}
+
+/** The last four digits of the customer's phone number, different for each index. */
+function phoneTail(index: number) {
+  return String(index * 37 + 100)
+    .padStart(4, "0")
+    .slice(-4);
+}
 
 type LineData = {
   type: "WORK" | "SALE";
@@ -105,10 +124,7 @@ export async function seedDemoData(
   photoStorage: PhotoStorage,
   { today = new Date(), reset = false, env = process.env }: SeedDemoOptions = {},
 ) {
-  if (reset) {
-    if (env.ALLOW_DEMO_RESET !== "true") throw new DemoResetRefusedError();
-    await resetDemoData(db, photoStorage);
-  }
+  if (reset && env.ALLOW_DEMO_RESET !== "true") throw new DemoResetRefusedError();
   const random = createRandom(20240601);
   // The log has its own stream, so adding to it never shifts the services themselves.
   const logRandom = createRandom(20240602);
@@ -119,12 +135,22 @@ export async function seedDemoData(
   /** Objects written to the storage, to take back if the seed then fails. */
   const stored: { key: string; thumbnailKey: string }[] = [];
   /** What the photo notes need to know of each seeded service, oldest first. */
-  const seeded: { id: string; date: Date; status: string; scenario: string; lastLogAt: Date }[] =
-    [];
+  const seeded: {
+    id: string;
+    date: Date;
+    status: DemoStatus;
+    scenarioId: string;
+    lastLogAt: Date;
+  }[] = [];
+
+  /** Photos of the wiped data, whose objects go once the new data has committed. */
+  let wiped: { key: string; thumbnailKey: string }[] = [];
 
   try {
     await db.$transaction(
       async (tx) => {
+        // The wipe is part of this transaction: a seed that fails leaves the old data as it was.
+        if (reset) wiped = await wipeDomainData(tx);
         const [customers, devices, services, actions] = await Promise.all([
           tx.customer.count(),
           tx.device.count(),
@@ -159,22 +185,17 @@ export async function seedDemoData(
         const actionByName = new Map(actionRows.map((row) => [row.name, row]));
 
         // Customers, each with one to three devices.
-        const people = Array.from({ length: CUSTOMER_COUNT }, (_, i) => {
-          const hungarian = i % 8 === 7;
-          const name = hungarian
-            ? HUNGARIAN_NAMES[Math.floor(i / 8) % HUNGARIAN_NAMES.length]
-            : `${FIRST_NAMES[(i * 5 + 3) % FIRST_NAMES.length]} ${LAST_NAMES[(i * 7 + 1) % LAST_NAMES.length]}`;
-          return { name, index: i };
-        });
+        const people = Array.from({ length: CUSTOMER_COUNT }, (_, index) => ({
+          name: customerName(index),
+          index,
+        }));
         const owners: { id: string; kinds: Map<DeviceKind, string[]> }[] = [];
         for (const { name, index } of people) {
           const hasEmail = random.chance(0.7);
           const customer = await tx.customer.create({
             data: {
               name,
-              phone: `06${random.int(0, 6)} 555 ${String(index * 37 + 100)
-                .padStart(4, "0")
-                .slice(-4)}`,
+              phone: `06${random.int(0, 6)} 555 ${phoneTail(index)}`,
               email: hasEmail ? `${asciiLower(name).replace(/\s+/g, ".")}@example.com` : null,
               address: random.chance(0.5)
                 ? `${random.pick(STREETS)} ${random.int(1, 120)}, Novi Sad`
@@ -209,15 +230,6 @@ export async function seedDemoData(
           owners.push({ id: customer.id, kinds });
         }
 
-        // Devices the shop sells, owned by nobody.
-        const saleDevices = await Promise.all(
-          SALE_DEVICES.map(({ manufacturer, model, price }) =>
-            tx.device
-              .create({ data: { manufacturer, model } })
-              .then((device) => ({ ...device, price })),
-          ),
-        );
-
         // Oldest first, so service numbers rise with the date.
         const dates = planServiceDates(random, todayUtc, SERVICE_COUNT);
         for (const [index, date] of dates.entries()) {
@@ -241,7 +253,7 @@ export async function seedDemoData(
           }
 
           const year = date.getUTCFullYear();
-          const finished = status === "COMPLETED" || status === "DELIVERED";
+          const finished = isFinished(status);
           const service = await tx.service.create({
             data: {
               year,
@@ -284,14 +296,16 @@ export async function seedDemoData(
             };
           });
           if (finished && random.chance(0.1)) {
-            const sold = random.pick(saleDevices);
+            // Each sale is of its own device, owned by nobody (a generic one the shop sold).
+            const { manufacturer, model, price } = random.pick(SALE_DEVICES);
+            const sold = await tx.device.create({ data: { manufacturer, model } });
             lines.push({
               type: "SALE",
               actionId: null,
               deviceId: sold.id,
-              label: [sold.manufacturer, sold.model].filter(Boolean).join(" "),
+              label: [manufacturer, model].filter(Boolean).join(" "),
               quantity: 1,
-              unitPrice: sold.price,
+              unitPrice: price,
             });
           }
           // A service still being worked on, or cancelled, has only its first line so far.
@@ -312,7 +326,7 @@ export async function seedDemoData(
             id: service.id,
             date,
             status,
-            scenario: scenario.description,
+            scenarioId: scenario.id,
             lastLogAt: log.length > 0 ? log[log.length - 1].createdAt : date,
           });
         }
@@ -324,11 +338,10 @@ export async function seedDemoData(
           const candidates = seeded
             .filter(
               (svc) =>
-                svc.scenario === plan.scenario &&
+                svc.scenarioId === plan.scenario &&
                 !used.has(svc.id) &&
                 (plan.kind === "intake" ||
-                  ((svc.status === "COMPLETED" || svc.status === "DELIVERED") &&
-                    svc.lastLogAt.getTime() + 60_000 <= today.getTime())),
+                  (isFinished(svc.status) && svc.lastLogAt.getTime() + 60_000 <= today.getTime())),
             )
             .reverse(); // newest first
           if (candidates.length === 0) continue;
@@ -381,4 +394,6 @@ export async function seedDemoData(
     await deletePhotoObjects(photoStorage, stored);
     throw error;
   }
+  // After the commit, so a failed seed never loses the bytes of photos that are still listed.
+  await deletePhotoObjects(photoStorage, wiped);
 }

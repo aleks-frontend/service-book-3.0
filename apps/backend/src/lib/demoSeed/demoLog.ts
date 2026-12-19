@@ -1,9 +1,7 @@
 import type { DemoStatus } from "./demoHistory.js";
 import type { Random } from "./random.js";
 import { STAFF_NOTES } from "./demoData.js";
-
-const MINUTE_MS = 60 * 1000;
-const DAY_MS = 24 * 60 * MINUTE_MS;
+import { DAY_MS, MINUTE_MS } from "./demoTime.js";
 
 export type PlannedLogEntry =
   | { type: "STATUS_CHANGE"; fromStatus: DemoStatus; toStatus: DemoStatus; createdAt: Date }

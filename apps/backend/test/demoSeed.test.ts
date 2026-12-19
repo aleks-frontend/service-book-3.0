@@ -9,6 +9,9 @@ import {
   DemoSeedRefusedError,
   seedDemoData,
 } from "../src/lib/demoSeed/seedDemoData.js";
+import { SCENARIOS } from "../src/lib/demoSeed/demoData.js";
+import { PHOTO_NOTES } from "../src/lib/demoSeed/demoPhotos.js";
+import { isFinished, type DemoStatus } from "../src/lib/demoSeed/demoHistory.js";
 import { imageInfo } from "../src/lib/photoUploads.js";
 import { prisma } from "../src/lib/prisma.js";
 import { authenticatedAgent } from "./helpers.js";
@@ -213,6 +216,19 @@ describe("demo seed", { timeout: 60_000 }, () => {
     }
   });
 
+  it("sells each sale line's own ownerless device, never one device twice", async () => {
+    const { agent } = await seed();
+    const details = await allDetails(agent);
+
+    const soldIds = details.flatMap((d) =>
+      d.lines.filter((l) => l.type === "SALE").map((l) => l.deviceId!),
+    );
+    expect(soldIds.length).toBeGreaterThan(1);
+    expect(new Set(soldIds).size).toBe(soldIds.length);
+    const sold = await prisma.device.findMany({ where: { id: { in: soldIds } } });
+    expect(sold.every(({ ownerId }) => ownerId === null)).toBe(true);
+  });
+
   it("has repeat customers, customers with several devices, missing optional fields and generic devices", async () => {
     const { agent } = await seed();
     const services = await allServices(agent);
@@ -236,7 +252,8 @@ describe("demo seed", { timeout: 60_000 }, () => {
     expect(customers.length).toBeGreaterThanOrEqual(110);
     expect(customers.length).toBeLessThanOrEqual(130);
     expect(devices.length).toBeGreaterThanOrEqual(150);
-    expect(devices.length).toBeLessThanOrEqual(200);
+    // About 180 customer devices, plus one ownerless device per sale line (about 40).
+    expect(devices.length).toBeLessThanOrEqual(230);
     for (const field of ["email", "address", "facebook"] as const) {
       expect(customers.some((c) => c[field] === null)).toBe(true);
       expect(customers.some((c) => c[field] !== null)).toBe(true);
@@ -396,9 +413,7 @@ describe("demo seed", { timeout: 60_000 }, () => {
     it("gives Completed and Delivered services a customer report, on the public page too", async () => {
       const { agent } = await seed();
       const services = await allServices(agent);
-      const finished = services.filter(
-        ({ status }) => status === "COMPLETED" || status === "DELIVERED",
-      );
+      const finished = services.filter(({ status }) => isFinished(status as DemoStatus));
 
       expect(finished.length).toBeGreaterThan(0);
       for (const service of finished.slice(0, 40)) {
@@ -567,6 +582,12 @@ describe("demo seed", { timeout: 60_000 }, () => {
     }, 60_000);
   });
 
+  it("keys every photo plan to a scenario by its id", () => {
+    const ids = SCENARIOS.map(({ id }) => id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const { scenario } of PHOTO_NOTES) expect(ids).toContain(scenario);
+  });
+
   it("refuses a database that already has data and changes nothing", async () => {
     const { agent } = await authenticatedAgent();
     await agent.post("/api/customers").send({ name: "Marko", phone: "0641234567" }).expect(201);
@@ -696,6 +717,19 @@ describe("demo seed", { timeout: 60_000 }, () => {
 
       expect(storage.objects.has("full.jpg")).toBe(false);
       expect(storage.objects.has("thumb.jpg")).toBe(false);
+    });
+
+    it("keeps the old data and its photo objects if the re-seed fails", async () => {
+      const { storage } = await seed();
+      const services = await prisma.service.count();
+      const before = [...storage.objects.keys()].sort();
+      expect(before.length).toBeGreaterThan(0);
+      storage.failPutsAfter = 5;
+
+      await expect(seedDemoData(prisma, storage, { reset: true, env: allowed })).rejects.toThrow();
+
+      expect(await prisma.service.count()).toBe(services);
+      expect([...storage.objects.keys()].sort()).toEqual(before);
     });
 
     it("re-seeds the same data as the first run", async () => {

@@ -6,7 +6,7 @@ const PHOTOS_DIR = new URL("../../../prisma/demo-photos/", import.meta.url);
 
 /** One note of the demo log that carries photos. */
 export type PhotoNotePlan = {
-  /** The scenario whose services the photos fit (its description). */
+  /** The id of the scenario whose services the photos fit. */
   scenario: string;
   /** Files in `prisma/demo-photos` (without extension), in pick order. */
   photos: string[];
@@ -24,84 +24,84 @@ export type PhotoNotePlan = {
  */
 export const PHOTO_NOTES: PhotoNotePlan[] = [
   {
-    scenario: "Pregreva se i gasi",
+    scenario: "overheating",
     photos: ["laptop-dusty-heatsink"],
     kind: "intake",
     recent: true,
     text: "Slikano pri prijemu: hladnjak i RAM prekriveni prašinom.",
   },
   {
-    scenario: "Pregreva se i gasi",
+    scenario: "overheating",
     photos: ["laptop-dusty-heatsink"],
     kind: "intake",
     text: "Dosta prašine u ventilatoru.",
   },
   {
-    scenario: "Pregreva se i gasi",
+    scenario: "overheating",
     photos: ["laptop-dusty-heatsink"],
     kind: "staff",
     text: "Unutrašnjost posle otvaranja: prašina i suva termalna pasta.",
   },
   {
-    scenario: "Ne radi tastatura, nedostaju tasteri",
+    scenario: "keyboard",
     photos: ["laptop-missing-key"],
     kind: "intake",
     recent: true,
     text: "Nedostaje taster, slikano pri prijemu.",
   },
   {
-    scenario: "Ne radi tastatura, nedostaju tasteri",
+    scenario: "keyboard",
     photos: ["laptop-missing-key"],
     kind: "intake",
     text: null,
   },
   {
-    scenario: "Pukla šarka, poklopac se ljulja",
+    scenario: "hinge",
     photos: ["laptop-cracked-hinge", "laptop-dented-corner"],
     kind: "intake",
     recent: true,
     text: "Pukla šarka, napuklo kućište kod porta. Ulubljen ugao od pada.",
   },
   {
-    scenario: "Pukla šarka, poklopac se ljulja",
+    scenario: "hinge",
     photos: ["laptop-cracked-hinge"],
     kind: "intake",
     text: "Oštećenje šarke i kućišta pri prijemu.",
   },
   {
-    scenario: "Monitor se ne pali, treperi",
+    scenario: "monitor",
     photos: ["monitor-damaged-corner"],
     kind: "intake",
     recent: true,
     text: "Oštećen ugao monitora, slikano pri prijemu.",
   },
   {
-    scenario: "Monitor se ne pali, treperi",
+    scenario: "monitor",
     photos: ["monitor-damaged-corner"],
     kind: "intake",
     text: null,
   },
   {
-    scenario: "Ne pali se",
+    scenario: "desktop-wont-start",
     photos: ["desktop-bulging-capacitors"],
     kind: "intake",
     recent: true,
     text: "Naduti kondenzatori na matičnoj ploči.",
   },
   {
-    scenario: "Ne pali se",
+    scenario: "desktop-wont-start",
     photos: ["desktop-bulging-capacitors"],
     kind: "staff",
     text: "Posle otvaranja kućišta: naduti kondenzatori, zamenjeno napajanje.",
   },
   {
-    scenario: "Razbijen ekran",
+    scenario: "broken-screen",
     photos: ["laptop-dented-corner"],
     kind: "intake",
     recent: true,
     text: "Ulubljen ugao laptopa, ekran razbijen pri padu.",
   },
-  { scenario: "Razbijen ekran", photos: ["laptop-dented-corner"], kind: "intake", text: null },
+  { scenario: "broken-screen", photos: ["laptop-dented-corner"], kind: "intake", text: null },
 ];
 
 export type DemoPhotoFile = {
