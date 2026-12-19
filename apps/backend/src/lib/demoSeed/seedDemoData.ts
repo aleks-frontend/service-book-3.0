@@ -12,6 +12,7 @@ import {
   STREETS,
   type DeviceKind,
 } from "./demoData.js";
+import { demoShopImages } from "./demoShopImages.js";
 
 /** Thrown when the database already holds data the seed would mix with. */
 export class DemoSeedRefusedError extends Error {
@@ -93,10 +94,11 @@ export async function seedDemoData(
         );
       }
 
+      const shop = { ...DEMO_SHOP, ...demoShopImages() };
       await tx.settings.upsert({
         where: { id: 1 },
-        create: { id: 1, ...DEMO_SHOP },
-        update: DEMO_SHOP,
+        create: { id: 1, ...shop },
+        update: shop,
       });
 
       const actionRows = await Promise.all(
