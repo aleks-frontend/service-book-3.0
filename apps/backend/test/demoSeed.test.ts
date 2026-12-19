@@ -96,7 +96,7 @@ async function seed() {
   return { ...session, storage };
 }
 
-describe("demo seed", () => {
+describe("demo seed", { timeout: 60_000 }, () => {
   it("fills an empty database with about 400 services in all five statuses, numbered YYYY-NNNN in date order", async () => {
     const { agent } = await seed();
 
@@ -294,6 +294,134 @@ describe("demo seed", () => {
     }
     const publicLogo = await request(createApp()).get("/api/public/logo");
     expect(publicLogo.body.logo).toBe(settings.logo);
+  });
+
+  describe("log history", () => {
+    type Entry = {
+      type: "NOTE" | "STATUS_CHANGE" | "LEGACY_REMARK";
+      text: string | null;
+      fromStatus: string | null;
+      toStatus: string | null;
+      author: { id: string; name: string } | null;
+      createdAt: string;
+    };
+    type WithLog = { service: ListedService; log: Entry[] };
+
+    async function logsOf(agent: TestAgent) {
+      const services = await allServices(agent);
+      const result: WithLog[] = [];
+      for (let i = 0; i < services.length; i += 8) {
+        const chunk = services.slice(i, i + 8);
+        result.push(
+          ...(await Promise.all(
+            chunk.map(async (service) => ({
+              service,
+              log: (await get(agent, `/api/services/${service.id}/log`)) as Entry[],
+            })),
+          )),
+        );
+      }
+      return result;
+    }
+
+    it("ends every service's status-change chain at its current status, starting from Received", async () => {
+      const { agent } = await seed();
+
+      const all = await logsOf(agent);
+
+      for (const { service, log } of all) {
+        const changes = log.filter(({ type }) => type === "STATUS_CHANGE");
+        let status = "RECEIVED";
+        for (const change of changes) {
+          expect(change.fromStatus).toBe(status);
+          expect(change.toStatus).not.toBe(status);
+          expect(change.text).toBeNull();
+          status = change.toStatus!;
+        }
+        expect(status).toBe(service.status);
+        if (service.status === "DELIVERED") {
+          expect(changes.map(({ toStatus }) => toStatus)).toEqual([
+            "IN_PROGRESS",
+            "COMPLETED",
+            "DELIVERED",
+          ]);
+        }
+        if (service.status === "RECEIVED") expect(changes).toHaveLength(0);
+      }
+      expect(all.some(({ service }) => service.status === "CANCELLED")).toBe(true);
+    }, 60_000);
+
+    it("never dates an entry before its service, and keeps the log in order", async () => {
+      const { agent } = await seed();
+
+      for (const { service, log } of await logsOf(agent)) {
+        let previous = Date.parse(service.date);
+        for (const { createdAt } of log) {
+          const at = Date.parse(createdAt);
+          expect(at).toBeGreaterThanOrEqual(previous);
+          previous = at;
+        }
+        expect(previous).toBeLessThanOrEqual(Date.now());
+      }
+    }, 60_000);
+
+    it("has staff notes on some services, and authors the entries with the staff member", async () => {
+      const { agent, staffMember } = await seed();
+
+      const entries = (await logsOf(agent)).flatMap(({ log }) => log);
+
+      expect(entries.some(({ type, text }) => type === "NOTE" && text)).toBe(true);
+      expect(entries.every(({ type }) => type !== "LEGACY_REMARK")).toBe(true);
+      expect(entries.length).toBeGreaterThan(400);
+      for (const { author } of entries) expect(author?.id).toBe(staffMember.id);
+    }, 60_000);
+
+    it("seeds with no staff member present, leaving the authors empty", async () => {
+      await seedDemoData(prisma, new MemoryPhotoStorage());
+      const { agent } = await authenticatedAgent();
+
+      const entries = (await logsOf(agent)).flatMap(({ log }) => log);
+
+      expect(entries.length).toBeGreaterThan(400);
+      expect(entries.every(({ author }) => author === null)).toBe(true);
+    }, 60_000);
+
+    it("gives Completed and Delivered services a customer report, on the public page too", async () => {
+      const { agent } = await seed();
+      const services = await allServices(agent);
+      const finished = services.filter(
+        ({ status }) => status === "COMPLETED" || status === "DELIVERED",
+      );
+
+      expect(finished.length).toBeGreaterThan(0);
+      for (const service of finished.slice(0, 40)) {
+        const detail = await get(agent, `/api/services/${service.id}`);
+        expect(detail.customerReport).toEqual(expect.any(String));
+        expect(detail.customerReport.length).toBeGreaterThan(10);
+        const page = await request(createApp()).get(`/api/public/services/${service.publicToken}`);
+        expect(page.body.customerReport).toBe(detail.customerReport);
+      }
+    }, 60_000);
+
+    it("writes Serbian Latin texts with č ć đ š ž and ő ű somewhere in the data", async () => {
+      const { agent } = await seed();
+      const services = await allServices(agent);
+      const details = await detailsOf<{ description: string; customerReport: string | null }>(
+        agent,
+        services,
+      );
+      const notes = (await logsOf(agent)).flatMap(({ log }) => log.map(({ text }) => text ?? ""));
+      const corpus = [
+        ...details.flatMap((d) => [d.description, d.customerReport ?? ""]),
+        ...services.map(({ customer }) => customer.name),
+        ...notes,
+      ].join("\n");
+
+      for (const letter of ["č", "ć", "đ", "š", "ž", "ő", "ű"]) {
+        expect(corpus).toContain(letter);
+      }
+      expect(corpus).toContain("Ne pali se");
+    }, 60_000);
   });
 
   it("refuses a database that already has data and changes nothing", async () => {

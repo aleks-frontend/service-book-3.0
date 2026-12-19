@@ -90,7 +90,7 @@ export const HUNGARIAN_NAMES = [
   "Molnár Tibor",
   "Takács Anikó",
   "Juhász Béla",
-  "Oláh Zsuzsanna",
+  "Kőszegi Zsuzsanna",
   "Mészáros Attila",
   "Balogh Réka",
 ];
@@ -262,4 +262,20 @@ export const EXTRA_WORK: (typeof DEMO_ACTIONS)[number]["name"][] = [
   "Čišćenje desktop računara",
   "Instalacija Office paketa",
   "Dijagnostika",
+];
+
+/** What the counter jots down in a service's log while it is being worked on. */
+export const STAFF_NOTES = [
+  "Pozvan klijent, javlja se sutra.",
+  "Čekamo deo od dobavljača.",
+  "Klijent odobrio cenu telefonom.",
+  "Deo stigao, nastavljamo sa popravkom.",
+  "Ostavio punjač uz uređaj.",
+  "Zvao klijent, pita kada će biti gotovo.",
+  "Dodatno pronađena prašina i istrošena termalna pasta.",
+  "Testiranje u toku, nema grešaka.",
+  "Klijent preuzima u petak posle podne.",
+  "Poslata poruka da je uređaj spreman.",
+  "Disk pokazuje loše sektore, preporučena zamena.",
+  "Klijent traži račun na firmu.",
 ];

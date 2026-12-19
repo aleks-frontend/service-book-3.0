@@ -15,6 +15,7 @@ import {
   type DeviceKind,
 } from "./demoData.js";
 import { planServiceDates, statusFor } from "./demoHistory.js";
+import { planLog } from "./demoLog.js";
 import { demoShopImages } from "./demoShopImages.js";
 import { createRandom } from "./random.js";
 
@@ -66,6 +67,8 @@ export async function seedDemoData(
 ) {
   void photoStorage;
   const random = createRandom(20240601);
+  // The log has its own stream, so adding to it never shifts the services themselves.
+  const logRandom = createRandom(20240602);
   const todayUtc = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
 
   await db.$transaction(
@@ -87,6 +90,9 @@ export async function seedDemoData(
           `The database is not empty (it has ${existing.map(([n, what]) => `${n} ${what}`).join(", ")}); the demo seed only fills an empty database.`,
         );
       }
+
+      // The log's author: an existing staff member, if there is one.
+      const staff = await tx.user.findMany({ select: { id: true }, orderBy: { id: "asc" } });
 
       const shop = { ...DEMO_SHOP, ...demoShopImages() };
       await tx.settings.upsert({
@@ -240,6 +246,14 @@ export async function seedDemoData(
         const kept = status === "RECEIVED" ? [] : finished ? lines : lines.slice(0, 1);
         await tx.serviceLine.createMany({
           data: kept.map((line, position) => ({ ...line, serviceId: service.id, position })),
+        });
+
+        await tx.serviceLogEntry.createMany({
+          data: planLog(logRandom, { date, status, now: today }).map((entry) => ({
+            ...entry,
+            serviceId: service.id,
+            authorId: staff.length > 0 ? logRandom.pick(staff).id : null,
+          })),
         });
       }
     },
