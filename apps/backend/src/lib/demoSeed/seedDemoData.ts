@@ -15,6 +15,7 @@ import {
   type DeviceKind,
 } from "./demoData.js";
 import { planServiceDates, statusFor } from "./demoHistory.js";
+import { demoShopImages } from "./demoShopImages.js";
 import { createRandom } from "./random.js";
 
 /** Thrown when the database already holds data the seed would mix with. */
@@ -87,10 +88,11 @@ export async function seedDemoData(
         );
       }
 
+      const shop = { ...DEMO_SHOP, ...demoShopImages() };
       await tx.settings.upsert({
         where: { id: 1 },
-        create: { id: 1, ...DEMO_SHOP },
-        update: DEMO_SHOP,
+        create: { id: 1, ...shop },
+        update: shop,
       });
 
       const actionRows = await Promise.all(

@@ -281,6 +281,21 @@ describe("demo seed", () => {
     expect(settings.email.endsWith("example.com")).toBe(true);
   });
 
+  it("gives the shop an original PNG logo and signature that fit the Settings limits", async () => {
+    const { agent } = await seed();
+
+    const settings = await get(agent, "/api/settings");
+    for (const field of ["logo", "signature"]) {
+      expect(settings[field]).toMatch(/^data:image\/(png|jpeg);base64,/);
+      // The same value must be accepted back by the Settings page's own save.
+      expect(
+        (await agent.put("/api/settings").send({ ...settings, [field]: settings[field] })).status,
+      ).toBe(200);
+    }
+    const publicLogo = await request(createApp()).get("/api/public/logo");
+    expect(publicLogo.body.logo).toBe(settings.logo);
+  });
+
   it("refuses a database that already has data and changes nothing", async () => {
     const { agent } = await authenticatedAgent();
     await agent.post("/api/customers").send({ name: "Marko", phone: "0641234567" }).expect(201);
