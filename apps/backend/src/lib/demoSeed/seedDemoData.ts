@@ -1,5 +1,5 @@
 import type { PrismaClient } from "../../generated/prisma/client.js";
-import type { PhotoStorage } from "../photoStorage.js";
+import { deletePhotoObjects, type PhotoStorage } from "../photoStorage.js";
 import { newPublicToken, nextSequence } from "../serviceNumbers.js";
 import {
   DEMO_ACTIONS,
@@ -21,10 +21,47 @@ export class DemoSeedRefusedError extends Error {
   }
 }
 
+/** Thrown when a reset is asked for on a deployment that has not opted in to it. */
+export class DemoResetRefusedError extends Error {
+  constructor() {
+    super(
+      "Resetting wipes the shop's data, so it only works on a deployment that sets ALLOW_DEMO_RESET=true (QA and demo deployments only, never production).",
+    );
+    this.name = "DemoResetRefusedError";
+  }
+}
+
 export type SeedDemoOptions = {
   /** The run date: history ends here. Defaults to now. */
   today?: Date;
+  /**
+   * Wipe the domain data first (see `resetDemoData`). Refused with
+   * `DemoResetRefusedError` unless `env.ALLOW_DEMO_RESET` is "true".
+   */
+  reset?: boolean;
+  /** Where the opt-in is read from. Defaults to `process.env`. */
+  env?: Record<string, string | undefined>;
 };
+
+/**
+ * Removes the domain data (customers, devices, actions, services with their
+ * lines, log entries and photo rows, the service number counter, the Settings
+ * row) and deletes the photos' objects from the storage. Keeps staff members,
+ * sessions and accounts. No opt-in check here: `seedDemoData` makes it.
+ */
+async function resetDemoData(db: PrismaClient, photoStorage: PhotoStorage) {
+  const photos = await db.photo.findMany({ select: { key: true, thumbnailKey: true } });
+  await db.$transaction([
+    db.service.deleteMany(), // takes its devices links, lines, log entries and photo rows along
+    db.device.deleteMany(),
+    db.customer.deleteMany(),
+    db.action.deleteMany(),
+    db.serviceNumberCounter.deleteMany(),
+    db.settings.deleteMany(),
+  ]);
+  // After the commit, so a failed wipe never loses the bytes of photos that are still listed.
+  await deletePhotoObjects(photoStorage, photos);
+}
 
 const CUSTOMER_COUNT = 32;
 const SERVICE_COUNT = 48;
@@ -62,14 +99,19 @@ function asciiLower(text: string) {
  * shop: price list, customers, devices, Delivered services with work lines, and
  * the shop's Settings. Refuses (throws `DemoSeedRefusedError`) if the database
  * already holds a customer, device, service or action, and then changes nothing.
+ * With `reset`, it wipes the domain data first, on a deployment that opted in.
  * The photo storage is for the photos of later slices.
  */
 export async function seedDemoData(
   db: PrismaClient,
   photoStorage: PhotoStorage,
-  { today = new Date() }: SeedDemoOptions = {},
+  { today = new Date(), reset = false, env = process.env }: SeedDemoOptions = {},
 ) {
   void photoStorage;
+  if (reset) {
+    if (env.ALLOW_DEMO_RESET !== "true") throw new DemoResetRefusedError();
+    await resetDemoData(db, photoStorage);
+  }
   const random = createRandom(20240601);
   const todayUtc = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
 
