@@ -1,12 +1,15 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import request from "supertest";
 import type TestAgent from "supertest/lib/agent.js";
+import { THUMBNAIL_MAX_BYTES, THUMBNAIL_MAX_EDGE } from "@servicebook/schemas";
 import { createApp } from "../src/app.js";
 import {
   DemoResetRefusedError,
   DemoSeedRefusedError,
   seedDemoData,
 } from "../src/lib/demoSeed/seedDemoData.js";
+import { imageInfo } from "../src/lib/photoUploads.js";
 import { prisma } from "../src/lib/prisma.js";
 import { authenticatedAgent } from "./helpers.js";
 import { MemoryPhotoStorage } from "./memoryPhotoStorage.js";
@@ -95,7 +98,7 @@ function countBy<T>(items: T[], key: (item: T) => string) {
 
 async function seed() {
   const storage = new MemoryPhotoStorage();
-  const session = await authenticatedAgent();
+  const session = await authenticatedAgent({ photoStorage: storage });
   await seedDemoData(prisma, storage);
   return { ...session, storage };
 }
@@ -428,6 +431,142 @@ describe("demo seed", { timeout: 60_000 }, () => {
     }, 60_000);
   });
 
+  describe("photos", () => {
+    type Entry = {
+      type: string;
+      text: string | null;
+      photos: { id: string; width: number; height: number }[];
+    };
+
+    /** What each committed demo photo shows, as the description of a service it fits. */
+    const FITS: Record<string, RegExp> = {
+      "laptop-dusty-heatsink": /Pregreva se/,
+      "laptop-missing-key": /nedostaju tasteri/,
+      "laptop-cracked-hinge": /šarka/,
+      "monitor-damaged-corner": /Monitor/,
+      "desktop-bulging-capacitors": /Ne pali se/,
+      "laptop-dented-corner": /Razbijen ekran|šarka/,
+    };
+    const file = (name: string) =>
+      readFileSync(new URL(`../prisma/demo-photos/${name}`, import.meta.url));
+
+    async function withPhotos(agent: TestAgent) {
+      const found: { service: ListedService; description: string; log: Entry[] }[] = [];
+      const services = await allServices(agent);
+      for (let i = 0; i < services.length; i += 8) {
+        await Promise.all(
+          services.slice(i, i + 8).map(async (service) => {
+            const log = (await get(agent, `/api/services/${service.id}/log`)) as Entry[];
+            if (!log.some(({ photos }) => photos.length > 0)) return;
+            const { description } = await get(agent, `/api/services/${service.id}`);
+            found.push({ service, description, log });
+          }),
+        );
+      }
+      return found;
+    }
+
+    const keyOf = (location: string) => location.replace("https://photos.test/", "");
+
+    it("attaches the six demo photos to services whose fault they show, written through the storage", async () => {
+      const { agent, storage } = await seed();
+
+      const found = await withPhotos(agent);
+
+      const seen = new Set<string>();
+      for (const { description, log } of found) {
+        for (const { id, width, height } of log.flatMap(({ photos }) => photos)) {
+          const full = await agent.get(`/api/photos/${id}`).expect(302);
+          const thumb = await agent.get(`/api/photos/${id}/thumb`).expect(302);
+          const object = storage.objects.get(keyOf(full.headers.location))!;
+          const thumbnail = storage.objects.get(keyOf(thumb.headers.location))!;
+
+          const name = Object.keys(FITS).find((n) => object.bytes.equals(file(`${n}.jpg`)));
+          expect(name, "a committed demo photo").toBeDefined();
+          expect(description).toMatch(FITS[name!]);
+          expect(thumbnail.bytes.equals(file(`${name}.thumb.jpg`))).toBe(true);
+          expect(object.type).toBe("image/jpeg");
+          expect(thumbnail.bytes.length).toBeLessThanOrEqual(THUMBNAIL_MAX_BYTES);
+          expect(Math.max(width, height)).toBeLessThanOrEqual(2048);
+          seen.add(name!);
+        }
+      }
+      expect([...seen].sort()).toEqual(Object.keys(FITS).sort());
+    }, 60_000);
+
+    it("records each photo's real width, height, type and size", async () => {
+      const { storage } = await seed();
+
+      const photos = await prisma.photo.findMany();
+
+      expect(photos.length).toBeGreaterThanOrEqual(12);
+      for (const photo of photos) {
+        const bytes = storage.objects.get(photo.key)!.bytes;
+        expect(photo.size).toBe(bytes.length);
+        expect(photo.type).toBe("image/jpeg");
+        const name = Object.keys(FITS).find((n) => bytes.equals(file(`${n}.jpg`)))!;
+        const expected = {
+          "laptop-dusty-heatsink": [2048, 1536],
+          "laptop-cracked-hinge": [1920, 1440],
+          "desktop-bulging-capacitors": [1200, 1600],
+        }[name] ?? [1440, 1920];
+        expect([photo.width, photo.height]).toEqual(expected);
+        // the thumbnail respects the app's limits
+        const thumbnail = storage.objects.get(photo.thumbnailKey)!;
+        expect(thumbnail.bytes.length).toBeLessThanOrEqual(THUMBNAIL_MAX_BYTES);
+        const info = imageInfo(thumbnail.bytes)!;
+        expect(Math.max(info.width, info.height)).toBeLessThanOrEqual(THUMBNAIL_MAX_EDGE);
+      }
+    }, 60_000);
+
+    it("puts photos on intake notes (the first entry of a log) and on a few staff notes, some with several", async () => {
+      const { agent } = await seed();
+
+      const logs = (await withPhotos(agent)).map(({ log }) => log);
+
+      const intake = logs.filter((log) => log[0].type === "NOTE" && log[0].photos.length > 0);
+      const later = logs.flatMap((log) => log.slice(1)).filter(({ photos }) => photos.length > 0);
+      expect(intake.length).toBeGreaterThanOrEqual(8);
+      expect(later.length).toBeGreaterThanOrEqual(1);
+      expect(later.every(({ type, text }) => type === "NOTE" && text)).toBe(true);
+      expect(logs.flat().some(({ photos }) => photos.length >= 2)).toBe(true);
+      expect(logs.flat().some(({ text, photos }) => text === null && photos.length > 0)).toBe(true);
+    }, 60_000);
+
+    it("shows a photo among the newest services", async () => {
+      const { agent } = await seed();
+
+      const found = await withPhotos(agent);
+
+      const newest = (await allServices(agent)).slice(0, 40).map(({ id }) => id);
+      expect(found.some(({ service }) => newest.includes(service.id))).toBe(true);
+    }, 60_000);
+
+    it("leaves the storage holding exactly the photos' objects, after seeding and after a reset", async () => {
+      const { storage } = await seed();
+      const keysOfRows = async () =>
+        (await prisma.photo.findMany()).flatMap(({ key, thumbnailKey }) => [key, thumbnailKey]);
+      expect([...storage.objects.keys()].sort()).toEqual((await keysOfRows()).sort());
+      const before = new Set(storage.objects.keys());
+      expect(before.size).toBeGreaterThan(0);
+
+      await seedDemoData(prisma, storage, { reset: true, env: { ALLOW_DEMO_RESET: "true" } });
+
+      expect([...storage.objects.keys()].sort()).toEqual((await keysOfRows()).sort());
+      for (const key of storage.objects.keys()) expect(before.has(key)).toBe(false);
+    }, 60_000);
+
+    it("deletes the objects it stored if the seed fails afterwards", async () => {
+      const storage = new MemoryPhotoStorage();
+      storage.failPutsAfter = 5;
+
+      await expect(seedDemoData(prisma, storage)).rejects.toThrow();
+
+      expect(storage.objects.size).toBe(0);
+      expect(await prisma.service.count()).toBe(0);
+    }, 60_000);
+  });
+
   it("refuses a database that already has data and changes nothing", async () => {
     const { agent } = await authenticatedAgent();
     await agent.post("/api/customers").send({ name: "Marko", phone: "0641234567" }).expect(201);
@@ -442,6 +581,26 @@ describe("demo seed", { timeout: 60_000 }, () => {
   });
 
   it("gives identical data on stable fields when seeded into two fresh databases", async () => {
+    /** The widths of the photos on each log entry, for the services that have any (a few at a time). */
+    const photoWidths = async (agent: TestAgent, services: ListedService[]) => {
+      const result: [string, number[][]][] = [];
+      for (let i = 0; i < services.length; i += 8) {
+        const chunk = await Promise.all(
+          services.slice(i, i + 8).map(async ({ number, id }) => {
+            const log = (await get(agent, `/api/services/${id}/log`)) as {
+              photos: { width: number }[];
+            }[];
+            return [number, log.map(({ photos }) => photos.map(({ width }) => width))] as [
+              string,
+              number[][],
+            ];
+          }),
+        );
+        result.push(...chunk.filter(([, log]) => log.some((widths) => widths.length > 0)));
+      }
+      return result;
+    };
+
     const snapshot = async () => {
       const { agent } = await seed();
       const services = await allServices(agent);
@@ -461,6 +620,7 @@ describe("demo seed", { timeout: 60_000 }, () => {
           ({ name, price }: { name: string; price: number }) => [name, price],
         ),
         settings: await get(agent, "/api/settings"),
+        photos: await photoWidths(agent, services),
       };
     };
 

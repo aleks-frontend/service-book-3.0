@@ -16,6 +16,7 @@ import {
 } from "./demoData.js";
 import { planServiceDates, statusFor } from "./demoHistory.js";
 import { planLog } from "./demoLog.js";
+import { loadDemoPhoto, newPhotoKeys, PHOTO_NOTES } from "./demoPhotos.js";
 import { demoShopImages } from "./demoShopImages.js";
 import { createRandom } from "./random.js";
 
@@ -96,14 +97,14 @@ function asciiLower(text: string) {
  * and the shop's Settings. Refuses (throws `DemoSeedRefusedError`) if the database
  * already holds a customer, device, service or action, and then changes nothing.
  * With `reset`, it wipes the domain data first, on a deployment that opted in.
- * The photo storage is for the photos of later slices.
+ * Photos of repair situations go onto intake notes (and a few staff notes) of
+ * fitting services, written through `photoStorage`.
  */
 export async function seedDemoData(
   db: PrismaClient,
   photoStorage: PhotoStorage,
   { today = new Date(), reset = false, env = process.env }: SeedDemoOptions = {},
 ) {
-  void photoStorage;
   if (reset) {
     if (env.ALLOW_DEMO_RESET !== "true") throw new DemoResetRefusedError();
     await resetDemoData(db, photoStorage);
@@ -111,194 +112,273 @@ export async function seedDemoData(
   const random = createRandom(20240601);
   // The log has its own stream, so adding to it never shifts the services themselves.
   const logRandom = createRandom(20240602);
+  // The photos have their own stream too, so they never shift the services or the log.
+  const photoRandom = createRandom(20240603);
   const todayUtc = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
 
-  await db.$transaction(
-    async (tx) => {
-      const [customers, devices, services, actions] = await Promise.all([
-        tx.customer.count(),
-        tx.device.count(),
-        tx.service.count(),
-        tx.action.count(),
-      ]);
-      const existing = [
-        [customers, "customers"],
-        [devices, "devices"],
-        [services, "services"],
-        [actions, "actions"],
-      ].filter(([count]) => count !== 0);
-      if (existing.length > 0) {
-        throw new DemoSeedRefusedError(
-          `The database is not empty (it has ${existing.map(([n, what]) => `${n} ${what}`).join(", ")}); the demo seed only fills an empty database.`,
-        );
-      }
+  /** Objects written to the storage, to take back if the seed then fails. */
+  const stored: { key: string; thumbnailKey: string }[] = [];
+  /** What the photo notes need to know of each seeded service, oldest first. */
+  const seeded: { id: string; date: Date; status: string; scenario: string; lastLogAt: Date }[] =
+    [];
 
-      // The log's author: an existing staff member, if there is one.
-      const staff = await tx.user.findMany({ select: { id: true }, orderBy: { id: "asc" } });
+  try {
+    await db.$transaction(
+      async (tx) => {
+        const [customers, devices, services, actions] = await Promise.all([
+          tx.customer.count(),
+          tx.device.count(),
+          tx.service.count(),
+          tx.action.count(),
+        ]);
+        const existing = [
+          [customers, "customers"],
+          [devices, "devices"],
+          [services, "services"],
+          [actions, "actions"],
+        ].filter(([count]) => count !== 0);
+        if (existing.length > 0) {
+          throw new DemoSeedRefusedError(
+            `The database is not empty (it has ${existing.map(([n, what]) => `${n} ${what}`).join(", ")}); the demo seed only fills an empty database.`,
+          );
+        }
 
-      const shop = { ...DEMO_SHOP, ...demoShopImages() };
-      await tx.settings.upsert({
-        where: { id: 1 },
-        create: { id: 1, ...shop },
-        update: shop,
-      });
+        // The log's author: an existing staff member, if there is one.
+        const staff = await tx.user.findMany({ select: { id: true }, orderBy: { id: "asc" } });
 
-      const actionRows = await Promise.all(
-        DEMO_ACTIONS.map((action) => tx.action.create({ data: action })),
-      );
-      const actionByName = new Map(actionRows.map((row) => [row.name, row]));
-
-      // Customers, each with one to three devices.
-      const people = Array.from({ length: CUSTOMER_COUNT }, (_, i) => {
-        const hungarian = i % 8 === 7;
-        const name = hungarian
-          ? HUNGARIAN_NAMES[Math.floor(i / 8) % HUNGARIAN_NAMES.length]
-          : `${FIRST_NAMES[(i * 5 + 3) % FIRST_NAMES.length]} ${LAST_NAMES[(i * 7 + 1) % LAST_NAMES.length]}`;
-        return { name, index: i };
-      });
-      const owners: { id: string; kinds: Map<DeviceKind, string[]> }[] = [];
-      for (const { name, index } of people) {
-        const hasEmail = random.chance(0.7);
-        const customer = await tx.customer.create({
-          data: {
-            name,
-            phone: `06${random.int(0, 6)} 555 ${String(index * 37 + 100)
-              .padStart(4, "0")
-              .slice(-4)}`,
-            email: hasEmail ? `${asciiLower(name).replace(/\s+/g, ".")}@example.com` : null,
-            address: random.chance(0.5)
-              ? `${random.pick(STREETS)} ${random.int(1, 120)}, Novi Sad`
-              : null,
-            facebook: random.chance(0.12)
-              ? `facebook.com/${asciiLower(name).replace(/\s+/g, ".")}`
-              : null,
-          },
+        const shop = { ...DEMO_SHOP, ...demoShopImages() };
+        await tx.settings.upsert({
+          where: { id: 1 },
+          create: { id: 1, ...shop },
+          update: shop,
         });
-        const kinds = new Map<DeviceKind, string[]>();
-        const roll = random.next();
-        const count = roll < 0.55 ? 1 : roll < 0.9 ? 2 : 3;
-        for (let d = 0; d < count; d++) {
-          const kind = random.pick<DeviceKind>([
-            "laptop",
-            "laptop",
-            "laptop",
-            "desktop",
-            "monitor",
-            "accessory",
-          ]);
-          const spec = random.pick(DEVICE_MODELS[kind]);
-          const device = await tx.device.create({
+
+        const actionRows = await Promise.all(
+          DEMO_ACTIONS.map((action) => tx.action.create({ data: action })),
+        );
+        const actionByName = new Map(actionRows.map((row) => [row.name, row]));
+
+        // Customers, each with one to three devices.
+        const people = Array.from({ length: CUSTOMER_COUNT }, (_, i) => {
+          const hungarian = i % 8 === 7;
+          const name = hungarian
+            ? HUNGARIAN_NAMES[Math.floor(i / 8) % HUNGARIAN_NAMES.length]
+            : `${FIRST_NAMES[(i * 5 + 3) % FIRST_NAMES.length]} ${LAST_NAMES[(i * 7 + 1) % LAST_NAMES.length]}`;
+          return { name, index: i };
+        });
+        const owners: { id: string; kinds: Map<DeviceKind, string[]> }[] = [];
+        for (const { name, index } of people) {
+          const hasEmail = random.chance(0.7);
+          const customer = await tx.customer.create({
             data: {
-              ...spec,
-              ownerId: customer.id,
-              serialNumber: random.chance(0.6) ? `SN${random.int(100000, 999999)}` : null,
+              name,
+              phone: `06${random.int(0, 6)} 555 ${String(index * 37 + 100)
+                .padStart(4, "0")
+                .slice(-4)}`,
+              email: hasEmail ? `${asciiLower(name).replace(/\s+/g, ".")}@example.com` : null,
+              address: random.chance(0.5)
+                ? `${random.pick(STREETS)} ${random.int(1, 120)}, Novi Sad`
+                : null,
+              facebook: random.chance(0.12)
+                ? `facebook.com/${asciiLower(name).replace(/\s+/g, ".")}`
+                : null,
             },
           });
-          kinds.set(kind, [...(kinds.get(kind) ?? []), device.id]);
-        }
-        owners.push({ id: customer.id, kinds });
-      }
-
-      // Devices the shop sells, owned by nobody.
-      const saleDevices = await Promise.all(
-        SALE_DEVICES.map(({ manufacturer, model, price }) =>
-          tx.device
-            .create({ data: { manufacturer, model } })
-            .then((device) => ({ ...device, price })),
-        ),
-      );
-
-      // Oldest first, so service numbers rise with the date.
-      const dates = planServiceDates(random, todayUtc, SERVICE_COUNT);
-      for (const [index, date] of dates.entries()) {
-        const status = statusFor(random, dates.length - 1 - index);
-        // A scenario the customer has a device for.
-        const owner = random.pick(owners);
-        const fitting = SCENARIOS.filter((s) => s.kinds.some((kind) => owner.kinds.has(kind)));
-        const scenario = random.pick(fitting.length > 0 ? fitting : SCENARIOS);
-        const kind = scenario.kinds.find((k) => owner.kinds.has(k));
-        const deviceIds: string[] = [];
-        if (kind) {
-          deviceIds.push(random.pick(owner.kinds.get(kind)!));
-        } else {
-          const spec = random.pick(DEVICE_MODELS[scenario.kinds[0]]);
-          deviceIds.push((await tx.device.create({ data: { ...spec, ownerId: owner.id } })).id);
-        }
-        // Now and then the customer brings a second device of theirs.
-        if (random.chance(0.12)) {
-          const others = [...owner.kinds.values()].flat().filter((id) => !deviceIds.includes(id));
-          if (others.length > 0) deviceIds.push(random.pick(others));
+          const kinds = new Map<DeviceKind, string[]>();
+          const roll = random.next();
+          const count = roll < 0.55 ? 1 : roll < 0.9 ? 2 : 3;
+          for (let d = 0; d < count; d++) {
+            const kind = random.pick<DeviceKind>([
+              "laptop",
+              "laptop",
+              "laptop",
+              "desktop",
+              "monitor",
+              "accessory",
+            ]);
+            const spec = random.pick(DEVICE_MODELS[kind]);
+            const device = await tx.device.create({
+              data: {
+                ...spec,
+                ownerId: customer.id,
+                serialNumber: random.chance(0.6) ? `SN${random.int(100000, 999999)}` : null,
+              },
+            });
+            kinds.set(kind, [...(kinds.get(kind) ?? []), device.id]);
+          }
+          owners.push({ id: customer.id, kinds });
         }
 
-        const year = date.getUTCFullYear();
-        const finished = status === "COMPLETED" || status === "DELIVERED";
-        const service = await tx.service.create({
-          data: {
-            year,
-            sequence: await nextSequence(tx, year),
-            publicToken: newPublicToken(),
+        // Devices the shop sells, owned by nobody.
+        const saleDevices = await Promise.all(
+          SALE_DEVICES.map(({ manufacturer, model, price }) =>
+            tx.device
+              .create({ data: { manufacturer, model } })
+              .then((device) => ({ ...device, price })),
+          ),
+        );
+
+        // Oldest first, so service numbers rise with the date.
+        const dates = planServiceDates(random, todayUtc, SERVICE_COUNT);
+        for (const [index, date] of dates.entries()) {
+          const status = statusFor(random, dates.length - 1 - index);
+          // A scenario the customer has a device for.
+          const owner = random.pick(owners);
+          const fitting = SCENARIOS.filter((s) => s.kinds.some((kind) => owner.kinds.has(kind)));
+          const scenario = random.pick(fitting.length > 0 ? fitting : SCENARIOS);
+          const kind = scenario.kinds.find((k) => owner.kinds.has(k));
+          const deviceIds: string[] = [];
+          if (kind) {
+            deviceIds.push(random.pick(owner.kinds.get(kind)!));
+          } else {
+            const spec = random.pick(DEVICE_MODELS[scenario.kinds[0]]);
+            deviceIds.push((await tx.device.create({ data: { ...spec, ownerId: owner.id } })).id);
+          }
+          // Now and then the customer brings a second device of theirs.
+          if (random.chance(0.12)) {
+            const others = [...owner.kinds.values()].flat().filter((id) => !deviceIds.includes(id));
+            if (others.length > 0) deviceIds.push(random.pick(others));
+          }
+
+          const year = date.getUTCFullYear();
+          const finished = status === "COMPLETED" || status === "DELIVERED";
+          const service = await tx.service.create({
+            data: {
+              year,
+              sequence: await nextSequence(tx, year),
+              publicToken: newPublicToken(),
+              date,
+              description: scenario.description,
+              customerReport: finished ? scenario.report : null,
+              status,
+              customerId: owner.id,
+              devices: { create: deviceIds.map((deviceId, position) => ({ deviceId, position })) },
+            },
+          });
+
+          const work = scenario.work.map(({ action, quantity }, i) => ({
+            action,
+            quantity:
+              quantity ??
+              (i === 0 && deviceIds.length > 1
+                ? deviceIds.length
+                : action === "Proširenje RAM memorije" && random.chance(0.4)
+                  ? 2
+                  : 1),
+          }));
+          if (random.chance(0.15)) work.push({ action: random.pick(EXTRA_WORK), quantity: 1 });
+
+          const lines: LineData[] = work.map(({ action, quantity }) => {
+            const row = actionByName.get(action)!;
+            // Now and then the price is negotiated away from the price list.
+            const unitPrice = random.chance(0.15)
+              ? Math.round((row.price * 0.9) / 100) * 100
+              : row.price;
+            return {
+              type: "WORK",
+              actionId: row.id,
+              deviceId: null,
+              label: row.name,
+              quantity,
+              unitPrice,
+            };
+          });
+          if (finished && random.chance(0.1)) {
+            const sold = random.pick(saleDevices);
+            lines.push({
+              type: "SALE",
+              actionId: null,
+              deviceId: sold.id,
+              label: [sold.manufacturer, sold.model].filter(Boolean).join(" "),
+              quantity: 1,
+              unitPrice: sold.price,
+            });
+          }
+          // A service still being worked on, or cancelled, has only its first line so far.
+          const kept = status === "RECEIVED" ? [] : finished ? lines : lines.slice(0, 1);
+          await tx.serviceLine.createMany({
+            data: kept.map((line, position) => ({ ...line, serviceId: service.id, position })),
+          });
+
+          const log = planLog(logRandom, { date, status, now: today });
+          await tx.serviceLogEntry.createMany({
+            data: log.map((entry) => ({
+              ...entry,
+              serviceId: service.id,
+              authorId: staff.length > 0 ? logRandom.pick(staff).id : null,
+            })),
+          });
+          seeded.push({
+            id: service.id,
             date,
-            description: scenario.description,
-            customerReport: finished ? scenario.report : null,
             status,
-            customerId: owner.id,
-            devices: { create: deviceIds.map((deviceId, position) => ({ deviceId, position })) },
-          },
-        });
-
-        const work = scenario.work.map(({ action, quantity }, i) => ({
-          action,
-          quantity:
-            quantity ??
-            (i === 0 && deviceIds.length > 1
-              ? deviceIds.length
-              : action === "Proširenje RAM memorije" && random.chance(0.4)
-                ? 2
-                : 1),
-        }));
-        if (random.chance(0.15)) work.push({ action: random.pick(EXTRA_WORK), quantity: 1 });
-
-        const lines: LineData[] = work.map(({ action, quantity }) => {
-          const row = actionByName.get(action)!;
-          // Now and then the price is negotiated away from the price list.
-          const unitPrice = random.chance(0.15)
-            ? Math.round((row.price * 0.9) / 100) * 100
-            : row.price;
-          return {
-            type: "WORK",
-            actionId: row.id,
-            deviceId: null,
-            label: row.name,
-            quantity,
-            unitPrice,
-          };
-        });
-        if (finished && random.chance(0.1)) {
-          const sold = random.pick(saleDevices);
-          lines.push({
-            type: "SALE",
-            actionId: null,
-            deviceId: sold.id,
-            label: [sold.manufacturer, sold.model].filter(Boolean).join(" "),
-            quantity: 1,
-            unitPrice: sold.price,
+            scenario: scenario.description,
+            lastLogAt: log.length > 0 ? log[log.length - 1].createdAt : date,
           });
         }
-        // A service still being worked on, or cancelled, has only its first line so far.
-        const kept = status === "RECEIVED" ? [] : finished ? lines : lines.slice(0, 1);
-        await tx.serviceLine.createMany({
-          data: kept.map((line, position) => ({ ...line, serviceId: service.id, position })),
-        });
 
-        await tx.serviceLogEntry.createMany({
-          data: planLog(logRandom, { date, status, now: today }).map((entry) => ({
-            ...entry,
-            serviceId: service.id,
-            authorId: staff.length > 0 ? logRandom.pick(staff).id : null,
-          })),
-        });
-      }
-    },
-    { timeout: 120_000, maxWait: 30_000 },
-  );
+        // Photos: each planned note goes to a service whose fault the photos show.
+        const used = new Set<string>();
+        const loaded = new Map<string, ReturnType<typeof loadDemoPhoto>>();
+        for (const plan of PHOTO_NOTES) {
+          const candidates = seeded
+            .filter(
+              (svc) =>
+                svc.scenario === plan.scenario &&
+                !used.has(svc.id) &&
+                (plan.kind === "intake" ||
+                  ((svc.status === "COMPLETED" || svc.status === "DELIVERED") &&
+                    svc.lastLogAt.getTime() + 60_000 <= today.getTime())),
+            )
+            .reverse(); // newest first
+          if (candidates.length === 0) continue;
+          const target = plan.recent
+            ? photoRandom.pick(candidates.slice(0, 8))
+            : photoRandom.pick(candidates);
+          used.add(target.id);
+
+          const files = plan.photos.map((name) => {
+            if (!loaded.has(name)) loaded.set(name, loadDemoPhoto(name));
+            return { file: loaded.get(name)!, ...newPhotoKeys(loaded.get(name)!) };
+          });
+          // The intake note is the service's first entry; a staff note follows its work.
+          const createdAt =
+            plan.kind === "intake"
+              ? new Date(target.date.getTime() + 60_000)
+              : new Date(target.lastLogAt.getTime() + 60_000);
+          for (const { file, key, thumbnailKey } of files) {
+            await photoStorage.put(key, file.bytes, file.type);
+            stored.push({ key, thumbnailKey });
+            await photoStorage.put(thumbnailKey, file.thumbnail, file.thumbnailType);
+          }
+          await tx.serviceLogEntry.create({
+            data: {
+              serviceId: target.id,
+              type: "NOTE",
+              text: plan.text,
+              authorId: staff.length > 0 ? photoRandom.pick(staff).id : null,
+              createdAt,
+              photos: {
+                create: files.map(({ file, id, key, thumbnailKey }, position) => ({
+                  id,
+                  position,
+                  key,
+                  thumbnailKey,
+                  type: file.type,
+                  width: file.width,
+                  height: file.height,
+                  size: file.bytes.length,
+                })),
+              },
+            },
+          });
+        }
+      },
+      { timeout: 120_000, maxWait: 30_000 },
+    );
+  } catch (error) {
+    // Photos written before the failure have no rows; take their objects back.
+    await deletePhotoObjects(photoStorage, stored);
+    throw error;
+  }
 }
