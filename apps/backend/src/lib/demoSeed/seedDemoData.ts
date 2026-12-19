@@ -5,13 +5,17 @@ import {
   DEMO_ACTIONS,
   DEMO_SHOP,
   DEVICE_MODELS,
+  EXTRA_WORK,
   FIRST_NAMES,
   HUNGARIAN_NAMES,
   LAST_NAMES,
+  SALE_DEVICES,
   SCENARIOS,
   STREETS,
   type DeviceKind,
 } from "./demoData.js";
+import { planServiceDates, statusFor } from "./demoHistory.js";
+import { createRandom } from "./random.js";
 
 /** Thrown when the database already holds data the seed would mix with. */
 export class DemoSeedRefusedError extends Error {
@@ -26,27 +30,17 @@ export type SeedDemoOptions = {
   today?: Date;
 };
 
-const CUSTOMER_COUNT = 32;
-const SERVICE_COUNT = 48;
-const HISTORY_DAYS = 440;
-const DAY_MS = 24 * 60 * 60 * 1000;
+const CUSTOMER_COUNT = 120;
+const SERVICE_COUNT = 400;
 
-/** A small seeded pseudo-random generator (mulberry32): the same seed, the same run. */
-function createRandom(seed: number) {
-  let state = seed;
-  const next = () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  return {
-    next,
-    int: (min: number, max: number) => min + Math.floor(next() * (max - min + 1)),
-    pick: <T>(items: readonly T[]) => items[Math.floor(next() * items.length)],
-    chance: (p: number) => next() < p,
-  };
-}
+type LineData = {
+  type: "WORK" | "SALE";
+  actionId: string | null;
+  deviceId: string | null;
+  label: string;
+  quantity: number;
+  unitPrice: number;
+};
 
 /** Removes diacritics so a name can go into an email address. */
 function asciiLower(text: string) {
@@ -58,9 +52,9 @@ function asciiLower(text: string) {
 }
 
 /**
- * Fills an empty database with a small, fictional, deterministic computer-repair
- * shop: price list, customers, devices, Delivered services with work lines, and
- * the shop's Settings. Refuses (throws `DemoSeedRefusedError`) if the database
+ * Fills an empty database with a fictional, deterministic computer-repair shop:
+ * price list, customers, devices, about three years of services in every status,
+ * and the shop's Settings. Refuses (throws `DemoSeedRefusedError`) if the database
  * already holds a customer, device, service or action, and then changes nothing.
  * The photo storage is for the photos of later slices.
  */
@@ -131,7 +125,8 @@ export async function seedDemoData(
           },
         });
         const kinds = new Map<DeviceKind, string[]>();
-        const count = random.int(1, 3);
+        const roll = random.next();
+        const count = roll < 0.55 ? 1 : roll < 0.9 ? 2 : 3;
         for (let d = 0; d < count; d++) {
           const kind = random.pick<DeviceKind>([
             "laptop",
@@ -154,26 +149,39 @@ export async function seedDemoData(
         owners.push({ id: customer.id, kinds });
       }
 
-      // Oldest first, so service numbers rise with the date.
-      const daysAgo = Array.from({ length: SERVICE_COUNT }, () => random.int(5, HISTORY_DAYS)).sort(
-        (a, b) => b - a,
+      // Devices the shop sells, owned by nobody.
+      const saleDevices = await Promise.all(
+        SALE_DEVICES.map(({ manufacturer, model, price }) =>
+          tx.device
+            .create({ data: { manufacturer, model } })
+            .then((device) => ({ ...device, price })),
+        ),
       );
-      for (const days of daysAgo) {
-        const date = new Date(todayUtc - days * DAY_MS);
+
+      // Oldest first, so service numbers rise with the date.
+      const dates = planServiceDates(random, todayUtc, SERVICE_COUNT);
+      for (const [index, date] of dates.entries()) {
+        const status = statusFor(random, dates.length - 1 - index);
         // A scenario the customer has a device for.
         const owner = random.pick(owners);
         const fitting = SCENARIOS.filter((s) => s.kinds.some((kind) => owner.kinds.has(kind)));
         const scenario = random.pick(fitting.length > 0 ? fitting : SCENARIOS);
         const kind = scenario.kinds.find((k) => owner.kinds.has(k));
-        let deviceId: string;
+        const deviceIds: string[] = [];
         if (kind) {
-          deviceId = random.pick(owner.kinds.get(kind)!);
+          deviceIds.push(random.pick(owner.kinds.get(kind)!));
         } else {
           const spec = random.pick(DEVICE_MODELS[scenario.kinds[0]]);
-          deviceId = (await tx.device.create({ data: { ...spec, ownerId: owner.id } })).id;
+          deviceIds.push((await tx.device.create({ data: { ...spec, ownerId: owner.id } })).id);
+        }
+        // Now and then the customer brings a second device of theirs.
+        if (random.chance(0.12)) {
+          const others = [...owner.kinds.values()].flat().filter((id) => !deviceIds.includes(id));
+          if (others.length > 0) deviceIds.push(random.pick(others));
         }
 
         const year = date.getUTCFullYear();
+        const finished = status === "COMPLETED" || status === "DELIVERED";
         const service = await tx.service.create({
           data: {
             year,
@@ -181,29 +189,55 @@ export async function seedDemoData(
             publicToken: newPublicToken(),
             date,
             description: scenario.description,
-            customerReport: scenario.report,
-            status: "DELIVERED",
+            customerReport: finished ? scenario.report : null,
+            status,
             customerId: owner.id,
-            devices: { create: [{ deviceId, position: 0 }] },
+            devices: { create: deviceIds.map((deviceId, position) => ({ deviceId, position })) },
           },
         });
+
+        const work = scenario.work.map(({ action, quantity }, i) => ({
+          action,
+          quantity:
+            quantity ??
+            (i === 0 && deviceIds.length > 1
+              ? deviceIds.length
+              : action === "Proširenje RAM memorije" && random.chance(0.4)
+                ? 2
+                : 1),
+        }));
+        if (random.chance(0.15)) work.push({ action: random.pick(EXTRA_WORK), quantity: 1 });
+
+        const lines: LineData[] = work.map(({ action, quantity }) => {
+          const row = actionByName.get(action)!;
+          // Now and then the price is negotiated away from the price list.
+          const unitPrice = random.chance(0.15)
+            ? Math.round((row.price * 0.9) / 100) * 100
+            : row.price;
+          return {
+            type: "WORK",
+            actionId: row.id,
+            deviceId: null,
+            label: row.name,
+            quantity,
+            unitPrice,
+          };
+        });
+        if (finished && random.chance(0.1)) {
+          const sold = random.pick(saleDevices);
+          lines.push({
+            type: "SALE",
+            actionId: null,
+            deviceId: sold.id,
+            label: [sold.manufacturer, sold.model].filter(Boolean).join(" "),
+            quantity: 1,
+            unitPrice: sold.price,
+          });
+        }
+        // A service still being worked on, or cancelled, has only its first line so far.
+        const kept = status === "RECEIVED" ? [] : finished ? lines : lines.slice(0, 1);
         await tx.serviceLine.createMany({
-          data: scenario.work.map(({ action, quantity = 1 }, position) => {
-            const row = actionByName.get(action)!;
-            // Now and then the price is negotiated away from the price list.
-            const unitPrice = random.chance(0.15)
-              ? Math.round((row.price * 0.9) / 100) * 100
-              : row.price;
-            return {
-              serviceId: service.id,
-              type: "WORK" as const,
-              actionId: row.id,
-              label: row.name,
-              quantity,
-              unitPrice,
-              position,
-            };
-          }),
+          data: kept.map((line, position) => ({ ...line, serviceId: service.id, position })),
         });
       }
     },

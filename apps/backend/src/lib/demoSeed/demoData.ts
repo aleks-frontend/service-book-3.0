@@ -87,6 +87,12 @@ export const HUNGARIAN_NAMES = [
   "Kiss Katalin",
   "Fehér Árpád",
   "Szűcs Ödön",
+  "Molnár Tibor",
+  "Takács Anikó",
+  "Juhász Béla",
+  "Oláh Zsuzsanna",
+  "Mészáros Attila",
+  "Balogh Réka",
 ];
 
 export const STREETS = [
@@ -241,7 +247,19 @@ export const SCENARIOS: Scenario[] = [
   },
 ];
 
+/** Devices the shop sells (generic devices, no owner): a sale line refers to one. */
 export const SALE_DEVICES = [
   { manufacturer: "Kingston", model: "A400 SSD 480 GB", price: 5500 },
   { manufacturer: "Samsung", model: "S22F350 monitor (polovan)", price: 6500 },
+  { manufacturer: "Crucial", model: "DDR4 8 GB 3200 MHz", price: 3200 },
+  { manufacturer: null, model: 'Torba za laptop 15.6"', price: 1800 },
+];
+
+/** Work that sometimes comes on top of a scenario. */
+export const EXTRA_WORK: (typeof DEMO_ACTIONS)[number]["name"][] = [
+  "Instalacija drajvera",
+  "Uklanjanje virusa",
+  "Čišćenje desktop računara",
+  "Instalacija Office paketa",
+  "Dijagnostika",
 ];

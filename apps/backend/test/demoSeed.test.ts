@@ -36,6 +36,59 @@ async function allServices(agent: TestAgent) {
   return items;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+type StableDetail = {
+  number: string;
+  date: string;
+  status: string;
+  description: string;
+  customerReport: string | null;
+  customer: { name: string };
+  devices: { model: string }[];
+  lines: { label: string; quantity: number; unitPrice: number }[];
+};
+
+type DetailedService = {
+  devices: { model: string }[];
+  lines: {
+    type: "WORK" | "SALE";
+    actionId: string | null;
+    deviceId: string | null;
+    quantity: number;
+    unitPrice: number;
+  }[];
+};
+
+/** The detail of every service, fetched a few at a time (each request opens its own socket). */
+async function detailsOf<T = DetailedService>(agent: TestAgent, services: { id: string }[]) {
+  const details: T[] = [];
+  for (let i = 0; i < services.length; i += 8) {
+    const chunk = services.slice(i, i + 8);
+    details.push(...(await Promise.all(chunk.map(({ id }) => get(agent, `/api/services/${id}`)))));
+  }
+  return details;
+}
+
+async function allDetails(agent: TestAgent) {
+  return detailsOf(agent, await allServices(agent));
+}
+
+async function allPages<T>(agent: TestAgent, path: string) {
+  const items: T[] = [];
+  for (let page = 1; ; page++) {
+    const body = await get(agent, `${path}?page=${page}&pageSize=50`);
+    items.push(...(body.items as T[]));
+    if (items.length >= body.total) return items;
+  }
+}
+
+function countBy<T>(items: T[], key: (item: T) => string) {
+  const counts = new Map<string, number>();
+  for (const item of items) counts.set(key(item), (counts.get(key(item)) ?? 0) + 1);
+  return counts;
+}
+
 async function seed() {
   const storage = new MemoryPhotoStorage();
   const session = await authenticatedAgent();
@@ -44,13 +97,22 @@ async function seed() {
 }
 
 describe("demo seed", () => {
-  it("fills an empty database with Delivered services numbered YYYY-NNNN in date order", async () => {
+  it("fills an empty database with about 400 services in all five statuses, numbered YYYY-NNNN in date order", async () => {
     const { agent } = await seed();
 
     const services = await allServices(agent);
 
-    expect(services.length).toBeGreaterThanOrEqual(24);
-    expect(services.every(({ status }) => status === "DELIVERED")).toBe(true);
+    expect(services.length).toBeGreaterThanOrEqual(380);
+    expect(services.length).toBeLessThanOrEqual(420);
+    const byStatus = countBy(services, ({ status }) => status);
+    for (const status of ["RECEIVED", "IN_PROGRESS", "COMPLETED", "DELIVERED", "CANCELLED"]) {
+      expect(byStatus.get(status) ?? 0).toBeGreaterThan(0);
+    }
+    for (const status of ["RECEIVED", "IN_PROGRESS", "COMPLETED"]) {
+      expect(byStatus.get(status)).toBeGreaterThanOrEqual(3);
+    }
+    expect(byStatus.get("DELIVERED")!).toBeGreaterThan(services.length * 0.75);
+    expect(byStatus.get("CANCELLED")!).toBeLessThan(services.length * 0.08);
     expect(services.every(({ number }) => /^\d{4}-\d{4}$/.test(number))).toBe(true);
     expect(new Set(services.map(({ number }) => number)).size).toBe(services.length);
 
@@ -64,7 +126,116 @@ describe("demo seed", () => {
       expect(date >= previousDate).toBe(true);
       previousDate = date;
     }
-    expect(lastByYear.size).toBeGreaterThan(1);
+    expect(lastByYear.size).toBeGreaterThanOrEqual(3);
+  });
+
+  it("keeps the active statuses in the latest weeks, history reaching about three years back", async () => {
+    const { agent } = await seed();
+    const services = await allServices(agent);
+
+    const now = Date.now();
+    const daysAgo = (date: string) => (now - Date.parse(date)) / DAY_MS;
+    for (const service of services) {
+      if (["RECEIVED", "IN_PROGRESS", "COMPLETED"].includes(service.status)) {
+        expect(daysAgo(service.date)).toBeLessThan(60);
+      }
+    }
+    const oldest = Math.max(...services.map(({ date }) => daysAgo(date)));
+    expect(oldest).toBeGreaterThan(365 * 2.7);
+    expect(oldest).toBeLessThan(365 * 3.3);
+    expect(Math.min(...services.map(({ date }) => daysAgo(date)))).toBeLessThan(10);
+  });
+
+  it("shows earnings over several years with visible variation, leaving out cancelled services", async () => {
+    const { agent } = await seed();
+    const services = await allServices(agent);
+    const from = services[services.length - 1].date;
+    const to = new Date().toISOString().slice(0, 10);
+
+    const { earnings, buckets } = await get(
+      agent,
+      `/api/statistics/earnings?from=${from}&to=${to}&bucket=month`,
+    );
+
+    const earned = services
+      .filter(({ status }) => status !== "CANCELLED")
+      .reduce((sum, { total }) => sum + total, 0);
+    expect(earnings).toBe(earned);
+    const monthly: number[] = buckets.map(({ earnings }: { earnings: number }) => earnings);
+    expect(monthly.filter((value) => value > 0).length).toBeGreaterThanOrEqual(30);
+    const years = new Set(
+      buckets
+        .filter(({ earnings }: { earnings: number }) => earnings > 0)
+        .map(({ period }: { period: string }) => period.slice(0, 4)),
+    );
+    expect(years.size).toBeGreaterThanOrEqual(3);
+    const sorted = [...monthly].sort((a, b) => a - b);
+    const median = sorted[Math.floor(sorted.length / 2)];
+    expect(sorted[sorted.length - 1]).toBeGreaterThan(median * 1.5);
+    expect(sorted[0]).toBeLessThan(median * 0.5);
+  });
+
+  it("has services with several devices, sale lines, several work lines, quantities and price overrides", async () => {
+    const { agent } = await seed();
+    const details = await allDetails(agent);
+    const actions = await allPages<{ id: string; price: number }>(agent, "/api/actions");
+    const priceOf = new Map(actions.map(({ id, price }) => [id, price]));
+
+    expect(details.some((d) => d.devices.length >= 2)).toBe(true);
+    expect(details.some((d) => d.lines.some((l) => l.type === "SALE"))).toBe(true);
+    expect(details.some((d) => d.lines.filter((l) => l.type === "WORK").length >= 3)).toBe(true);
+    expect(details.some((d) => d.lines.some((l) => l.quantity > 1))).toBe(true);
+    expect(
+      details.some((d) =>
+        d.lines.some((l) => l.type === "WORK" && l.unitPrice !== priceOf.get(l.actionId!)),
+      ),
+    ).toBe(true);
+
+    for (const { lines } of details) {
+      for (const line of lines) {
+        if (line.type === "WORK") {
+          expect(line.actionId).toEqual(expect.any(String));
+          expect(line.deviceId).toBeNull();
+        } else {
+          expect(line.deviceId).toEqual(expect.any(String));
+          expect(line.actionId).toBeNull();
+        }
+        expect(Number.isInteger(line.unitPrice) && line.unitPrice >= 0).toBe(true);
+        expect(line.quantity).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("has repeat customers, customers with several devices, missing optional fields and generic devices", async () => {
+    const { agent } = await seed();
+    const services = await allServices(agent);
+    const customers = await allPages<{
+      email: string | null;
+      address: string | null;
+      facebook: string | null;
+    }>(agent, "/api/customers");
+    const devices = await allPages<{
+      manufacturer: string | null;
+      owner: { id: string } | null;
+    }>(agent, "/api/devices");
+
+    const perCustomer = countBy(services, ({ customer }) => customer.name);
+    expect([...perCustomer.values()].some((n) => n > 1)).toBe(true);
+    const perOwner = countBy(
+      devices.filter(({ owner }) => owner),
+      ({ owner }) => owner!.id,
+    );
+    expect([...perOwner.values()].some((n) => n > 1)).toBe(true);
+    expect(customers.length).toBeGreaterThanOrEqual(110);
+    expect(customers.length).toBeLessThanOrEqual(130);
+    expect(devices.length).toBeGreaterThanOrEqual(150);
+    expect(devices.length).toBeLessThanOrEqual(200);
+    for (const field of ["email", "address", "facebook"] as const) {
+      expect(customers.some((c) => c[field] === null)).toBe(true);
+      expect(customers.some((c) => c[field] !== null)).toBe(true);
+    }
+    expect(devices.some(({ owner }) => owner === null)).toBe(true);
+    expect(devices.some(({ manufacturer }) => manufacturer === null)).toBe(true);
   });
 
   it("gives every service a working public link and a positive total", async () => {
@@ -72,10 +243,11 @@ describe("demo seed", () => {
     const services = await allServices(agent);
 
     expect(new Set(services.map(({ publicToken }) => publicToken)).size).toBe(services.length);
-    for (const { total } of services) {
-      expect(Number.isInteger(total) && total > 0).toBe(true);
+    for (const { total, status } of services) {
+      expect(Number.isInteger(total) && total >= 0).toBe(true);
+      if (status === "DELIVERED" || status === "COMPLETED") expect(total).toBeGreaterThan(0);
     }
-    const sample = services[0];
+    const sample = services.find(({ status }) => status === "DELIVERED")!;
     const response = await request(createApp()).get(`/api/public/services/${sample.publicToken}`);
     expect(response.status).toBe(200);
     expect(response.body.number).toBe(sample.number);
@@ -92,7 +264,7 @@ describe("demo seed", () => {
     expect(names.some((name) => /ssd/i.test(name))).toBe(true);
 
     const customers = await get(agent, "/api/customers");
-    expect(customers.total).toBeGreaterThanOrEqual(24);
+    expect(customers.total).toBeGreaterThanOrEqual(110);
     const emails: string[] = customers.items.flatMap(({ email }: { email: string | null }) =>
       email ? [email] : [],
     );
@@ -100,7 +272,7 @@ describe("demo seed", () => {
     expect(emails.every((email) => email.endsWith("@example.com"))).toBe(true);
 
     const devices = await get(agent, "/api/devices");
-    expect(devices.total).toBeGreaterThanOrEqual(24);
+    expect(devices.total).toBeGreaterThanOrEqual(150);
 
     const settings = await get(agent, "/api/settings");
     for (const field of ["name", "address", "phone", "email", "taxId"]) {
@@ -126,9 +298,7 @@ describe("demo seed", () => {
     const snapshot = async () => {
       const { agent } = await seed();
       const services = await allServices(agent);
-      const details = await Promise.all(
-        services.map(({ id }) => get(agent, `/api/services/${id}`)),
-      );
+      const details = await detailsOf<StableDetail>(agent, services);
       return {
         services: details.map((detail) => ({
           number: detail.number,
@@ -138,11 +308,7 @@ describe("demo seed", () => {
           customerReport: detail.customerReport,
           customer: detail.customer.name,
           devices: detail.devices.map((d: { model: string }) => d.model),
-          lines: detail.lines.map((l: { label: string; quantity: number; unitPrice: number }) => [
-            l.label,
-            l.quantity,
-            l.unitPrice,
-          ]),
+          lines: detail.lines.map((l) => [l.label, l.quantity, l.unitPrice]),
         })),
         actions: (await get(agent, "/api/actions")).items.map(
           ({ name, price }: { name: string; price: number }) => [name, price],
@@ -156,5 +322,5 @@ describe("demo seed", () => {
     const second = await snapshot();
 
     expect(second).toEqual(first);
-  });
+  }, 60_000);
 });
