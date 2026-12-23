@@ -7,6 +7,7 @@ import { formatRsd } from "@/lib/format";
 import { isCreateOption, toCreateOption, type CreateOption } from "@/lib/createOption";
 import { CreateOptionLabel } from "./CreateOptionLabel";
 import { selectClassNames } from "./selectClassNames";
+import { selectMenuProps } from "./selectMenuProps";
 
 const SEARCH_DEBOUNCE_MS = 300;
 const MAX_OPTIONS = 10;
@@ -28,8 +29,7 @@ type Option = Action | CreateOption;
  * Picks one action from the price list by typing part of its name; the search
  * runs on the server, so it covers the whole price list, not just the first page.
  *
- * The menu renders inline rather than in a portal: inside a modal dialog,
- * anything outside the dialog's content does not receive clicks.
+ * The menu is not portalled; see `selectMenuProps`.
  */
 export function ActionPicker({
   id,
@@ -106,7 +106,7 @@ export function ActionPicker({
       isLoading={isFetching}
       isClearable
       placeholder={placeholder}
-      menuPlacement="auto"
+      {...selectMenuProps(isFetching)}
       noOptionsMessage={() => t("No actions match your search.")}
       loadingMessage={() => t("Loading…")}
       unstyled

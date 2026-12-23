@@ -25,9 +25,9 @@ export function selectClassNames<Option, IsMulti extends boolean>(
     dropdownIndicator: () => "cursor-pointer p-1 hover:text-foreground",
     indicatorSeparator: () => "hidden",
     loadingIndicator: () => "p-1",
-    menu: () =>
-      "z-50 mt-1 mb-1 rounded-md border border-input bg-popover p-1 text-popover-foreground",
-    menuList: () => "max-h-64",
+    menu: () => "z-50 mt-1 mb-1 rounded-md border border-input bg-popover text-popover-foreground",
+    // The padding is the list's, inside the height react-select limits to what fits.
+    menuList: () => "p-1",
     option: ({ isFocused }) =>
       cn(
         "cursor-pointer rounded-sm px-2 py-1.5 text-sm",
