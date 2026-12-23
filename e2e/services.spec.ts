@@ -261,6 +261,40 @@ test("an action or device missing from the pickers is created from the add-line 
   );
 });
 
+test("Escape closes a picker's open menu first, and the dialog only after that", async ({
+  page,
+}) => {
+  await logIn(page);
+  await expect(page).toHaveURL("/services");
+
+  const post = async (path: string, data: object) =>
+    (await page.request.post(path, { data })).json();
+  const customer = await post("/api/customers", { name: "Esad Esić", phone: "0646" });
+  const device = await post("/api/devices", { model: "Latitude 7490", ownerId: customer.id });
+  const service = await post("/api/services", {
+    customerId: customer.id,
+    deviceIds: [device.id],
+    date: today(),
+  });
+
+  await page.goto(`/services?service=${service.id}`);
+  const drawer = page.getByRole("dialog", { name: `Servis ${service.number}` });
+  await drawer.getByRole("button", { name: "Dodaj stavku" }).click();
+  const addDialog = page.getByRole("dialog", { name: "Dodavanje stavke" });
+  const picker = addDialog.getByRole("combobox", { name: "Usluga" });
+
+  await picker.fill("Zamena");
+  await expect(picker).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  // Not toBeVisible(), which a dialog still passes while it fades out.
+  await expect(addDialog).toHaveAttribute("data-state", "open");
+  await expect(picker).toHaveAttribute("aria-expanded", "false");
+
+  await page.keyboard.press("Escape");
+  await expect(addDialog).toBeHidden();
+  await expect(drawer).toBeVisible();
+});
+
 test("a one-click status change from the list shows in the badge and in the Log tab", async ({
   page,
 }) => {

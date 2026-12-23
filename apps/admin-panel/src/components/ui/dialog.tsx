@@ -54,7 +54,7 @@ function focusFirstAfterHeader(content: HTMLElement) {
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, onOpenAutoFocus, ...props }, ref) => (
+>(({ className, children, onOpenAutoFocus, onEscapeKeyDown, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
@@ -74,6 +74,13 @@ const DialogContent = React.forwardRef<
         ) {
           event.preventDefault();
         }
+      }}
+      onEscapeKeyDown={(event) => {
+        onEscapeKeyDown?.(event);
+        // A dialog hears Escape before the field does. With a picker's menu open, the key
+        // is for the menu, which still closes on it.
+        const target = event.target as Element;
+        if (target.closest('[role="combobox"][aria-expanded="true"]')) event.preventDefault();
       }}
       {...props}
     >
