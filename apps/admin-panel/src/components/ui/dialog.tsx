@@ -54,14 +54,15 @@ function focusFirstAfterHeader(content: HTMLElement) {
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, onOpenAutoFocus, ...props }, ref) => (
+>(({ className, children, onOpenAutoFocus, onEscapeKeyDown, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
         // Dialogs cut in: a fast fade and no scale (ADR-0005). `dvh`, so a phone's address bar can't hide the footer.
-        "fixed left-[50%] top-[50%] z-50 flex max-h-[90dvh] w-full max-w-lg translate-x-[-50%] translate-y-[-50%] flex-col overflow-hidden border bg-card data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-[80ms] sm:rounded-lg",
+        // Centred without a transform and without clipping, so a picker's fixed-position menu can leave the box.
+        "fixed inset-0 z-50 m-auto flex h-fit max-h-[90dvh] w-full max-w-lg flex-col border bg-card data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-[80ms] sm:rounded-lg",
         className,
       )}
       onOpenAutoFocus={(event) => {
@@ -73,6 +74,13 @@ const DialogContent = React.forwardRef<
         ) {
           event.preventDefault();
         }
+      }}
+      onEscapeKeyDown={(event) => {
+        onEscapeKeyDown?.(event);
+        // A dialog hears Escape before the field does. With a picker's menu open, the key
+        // is for the menu, which still closes on it.
+        const target = event.target as Element;
+        if (target.closest('[role="combobox"][aria-expanded="true"]')) event.preventDefault();
       }}
       {...props}
     >
@@ -93,7 +101,7 @@ const DialogHeader = ({ className, children, ...props }: React.HTMLAttributes<HT
     <div
       data-dialog-header=""
       className={cn(
-        "dark flex shrink-0 items-start justify-between gap-4 bg-bar py-4 pl-6 pr-4 text-foreground",
+        "dark flex shrink-0 items-start justify-between gap-4 bg-bar sm:rounded-t-[calc(var(--radius)-1px)] py-4 pl-6 pr-4 text-foreground",
         className,
       )}
       {...props}
@@ -125,7 +133,7 @@ const DialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivEleme
   <div
     data-dialog-footer=""
     className={cn(
-      "flex shrink-0 flex-col-reverse gap-2 border-t bg-card px-6 py-4 sm:flex-row sm:justify-end",
+      "flex shrink-0 flex-col-reverse gap-2 border-t bg-card sm:rounded-b-[calc(var(--radius)-1px)] px-6 py-4 sm:flex-row sm:justify-end",
       className,
     )}
     {...props}

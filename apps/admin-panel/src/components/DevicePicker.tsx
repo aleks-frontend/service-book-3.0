@@ -6,6 +6,7 @@ import { useDevicesQuery } from "@/lib/devices";
 import { isCreateOption, toCreateOption, type CreateOption } from "@/lib/createOption";
 import { CreateOptionLabel } from "./CreateOptionLabel";
 import { selectClassNames } from "./selectClassNames";
+import { selectMenuProps } from "./selectMenuProps";
 
 const SEARCH_DEBOUNCE_MS = 300;
 const MAX_OPTIONS = 10;
@@ -128,7 +129,7 @@ export function DevicePicker(props: DevicePickerProps) {
       isClearable={!props.multiple}
       isDisabled={disabled}
       placeholder={placeholder}
-      menuPlacement="auto"
+      {...selectMenuProps(isFetching)}
       noOptionsMessage={() => t("No devices match your search.")}
       loadingMessage={() => t("Loading…")}
       unstyled
