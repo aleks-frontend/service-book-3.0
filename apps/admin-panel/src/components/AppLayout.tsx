@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
@@ -29,10 +30,23 @@ export const NAV_ITEMS = [
   { to: "/settings", labelKey: "Settings" },
 ] as const;
 
+// Tailwind's `lg`, where the navigation bar replaces the menu.
+const wideScreen = window.matchMedia("(min-width: 1024px)");
+
 export function AppLayout() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { data: me } = useMeQuery();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // The menu's trigger is hidden on a wide screen, so an open menu would be left floating.
+  useEffect(() => {
+    const closeWhenWide = (event: MediaQueryListEvent) => {
+      if (event.matches) setMenuOpen(false);
+    };
+    wideScreen.addEventListener("change", closeWhenWide);
+    return () => wideScreen.removeEventListener("change", closeWhenWide);
+  }, []);
 
   async function handleLogOut() {
     const { error } = await signOut();
@@ -91,7 +105,7 @@ export function AppLayout() {
               {t("Log out")}
             </Button>
 
-            <DropdownMenu>
+            <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="icon" className="lg:hidden" aria-label={t("Menu")}>
                   <Menu className="h-5 w-5" />
