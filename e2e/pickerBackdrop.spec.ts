@@ -81,6 +81,8 @@ test.describe("on a phone", () => {
     await dismissList(page, dialog, dialog.getByRole("combobox", { name: "Mušterija" }), "tap");
     await expect(dialog.getByLabel("Opis")).toHaveValue("Ne puni bateriju");
 
+    // With nothing typed left, the next tap closes the dialog.
+    await dialog.getByLabel("Opis").fill("");
     await page.touchscreen.tap(BACKDROP.x, BACKDROP.y);
     await expect(dialog).toBeHidden();
   });
