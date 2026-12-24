@@ -92,7 +92,8 @@ const DialogContent = React.forwardRef<
           className={cn(
             // Dialogs cut in: a fast fade and no scale (ADR-0005). `dvh`, so a phone's address bar can't hide the footer.
             // Centred without a transform and without clipping, so a picker's fixed-position menu can leave the box.
-            "fixed inset-0 z-50 m-auto flex h-fit max-h-[90dvh] w-full max-w-lg flex-col border bg-card data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-[80ms] sm:rounded-lg",
+            // `break-words`: text from the database wraps, even a single long word.
+            "fixed inset-0 z-50 m-auto flex h-fit max-h-[90dvh] w-full max-w-lg flex-col break-words border bg-card data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-[80ms] sm:rounded-lg",
             className,
           )}
           onOpenAutoFocus={(event) => {
