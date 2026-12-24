@@ -45,7 +45,7 @@ test("the mobile menu closes when the window widens to show the navigation bar",
 }) => {
   await page.setViewportSize({ width: 800, height: 900 });
   await logIn(page);
-  const trigger = page.getByRole("button", { name: "Meni" });
+  const trigger = page.getByRole("button", { name: "Meni", exact: true });
   await trigger.click();
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
