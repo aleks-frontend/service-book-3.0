@@ -106,7 +106,7 @@ export function ActionPicker({
       isLoading={isFetching}
       isClearable
       placeholder={placeholder}
-      {...selectMenuProps(isFetching)}
+      {...selectMenuProps<Option, false>()}
       noOptionsMessage={() => t("No actions match your search.")}
       loadingMessage={() => t("Loading…")}
       unstyled

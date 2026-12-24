@@ -5,6 +5,8 @@ import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
+import { keepOpenForOtherLayers } from "./otherLayers";
+import { useKeepUnsavedInput } from "./unsavedInput";
 
 const Dialog = DialogPrimitive.Root;
 
@@ -47,47 +49,85 @@ function focusFirstAfterHeader(content: HTMLElement) {
   return false;
 }
 
+/** A picker's input while its list is open. */
+const OPEN_COMBOBOX = '[role="combobox"][aria-expanded="true"]';
+
 /**
  * A centred box of three rows: a `DialogHeader` and a `DialogFooter` that stay put, and a
- * `DialogBody` between them that is the only part that scrolls.
+ * `DialogBody` between them that is the only part that scrolls. A press outside doesn't
+ * close it while it holds typed, unsaved input.
  */
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, onOpenAutoFocus, onEscapeKeyDown, ...props }, ref) => (
-  <DialogPortal>
-    <DialogOverlay />
-    <DialogPrimitive.Content
-      ref={ref}
-      className={cn(
-        // Dialogs cut in: a fast fade and no scale (ADR-0005). `dvh`, so a phone's address bar can't hide the footer.
-        // Centred without a transform and without clipping, so a picker's fixed-position menu can leave the box.
-        "fixed inset-0 z-50 m-auto flex h-fit max-h-[90dvh] w-full max-w-lg flex-col border bg-card data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-[80ms] sm:rounded-lg",
-        className,
-      )}
-      onOpenAutoFocus={(event) => {
-        onOpenAutoFocus?.(event);
-        if (event.defaultPrevented) return;
-        if (
-          event.currentTarget instanceof HTMLElement &&
-          focusFirstAfterHeader(event.currentTarget)
-        ) {
-          event.preventDefault();
-        }
-      }}
-      onEscapeKeyDown={(event) => {
-        onEscapeKeyDown?.(event);
-        // A dialog hears Escape before the field does. With a picker's menu open, the key
-        // is for the menu, which still closes on it.
-        const target = event.target as Element;
-        if (target.closest('[role="combobox"][aria-expanded="true"]')) event.preventDefault();
-      }}
-      {...props}
-    >
-      {children}
-    </DialogPrimitive.Content>
-  </DialogPortal>
-));
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+    /** True when closing asks before discarding, so a press outside may always try to. */
+    asksBeforeClosing?: boolean;
+  }
+>(
+  (
+    {
+      className,
+      children,
+      asksBeforeClosing = false,
+      onOpenAutoFocus,
+      onEscapeKeyDown,
+      onPointerDownOutside,
+      ...props
+    },
+    forwardedRef,
+  ) => {
+    const [ref, keepUnsavedInput] = useKeepUnsavedInput(forwardedRef);
+    // Radix reports a press outside on the click that follows it, and a picker's list has
+    // closed by then, so whether it was open is noted as the backdrop is pressed.
+    const pressClosesList = React.useRef(false);
+    return (
+      <DialogPortal>
+        <DialogOverlay
+          onPointerDown={() => {
+            pressClosesList.current = !!document.activeElement?.matches(OPEN_COMBOBOX);
+          }}
+        />
+        <DialogPrimitive.Content
+          ref={ref}
+          className={cn(
+            // Dialogs cut in: a fast fade and no scale (ADR-0005). `dvh`, so a phone's address bar can't hide the footer.
+            // Centred without a transform and without clipping, so a picker's fixed-position menu can leave the box.
+            "fixed inset-0 z-50 m-auto flex h-fit max-h-[90dvh] w-full max-w-lg flex-col border bg-card data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-[80ms] sm:rounded-lg",
+            className,
+          )}
+          onOpenAutoFocus={(event) => {
+            onOpenAutoFocus?.(event);
+            if (event.defaultPrevented) return;
+            if (
+              event.currentTarget instanceof HTMLElement &&
+              focusFirstAfterHeader(event.currentTarget)
+            ) {
+              event.preventDefault();
+            }
+          }}
+          onEscapeKeyDown={(event) => {
+            onEscapeKeyDown?.(event);
+            // A dialog hears Escape before the field does. With a picker's menu open, the key
+            // is for the menu, which still closes on it.
+            const target = event.target as Element;
+            if (target.closest(OPEN_COMBOBOX)) event.preventDefault();
+          }}
+          onPointerDownOutside={(event) => {
+            onPointerDownOutside?.(event);
+            keepOpenForOtherLayers(event);
+            if (!asksBeforeClosing) keepUnsavedInput(event);
+            // As with Escape: the press is for the list, which closes as its input blurs.
+            if (pressClosesList.current) event.preventDefault();
+            pressClosesList.current = false;
+          }}
+          {...props}
+        >
+          {children}
+        </DialogPrimitive.Content>
+      </DialogPortal>
+    );
+  },
+);
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 
 /**
