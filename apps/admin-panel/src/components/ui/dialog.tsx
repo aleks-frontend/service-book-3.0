@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { keepOpenForOtherLayers } from "./otherLayers";
+import { useKeepUnsavedInput } from "./unsavedInput";
 
 const Dialog = DialogPrimitive.Root;
 
@@ -53,16 +54,29 @@ const OPEN_COMBOBOX = '[role="combobox"][aria-expanded="true"]';
 
 /**
  * A centred box of three rows: a `DialogHeader` and a `DialogFooter` that stay put, and a
- * `DialogBody` between them that is the only part that scrolls.
+ * `DialogBody` between them that is the only part that scrolls. A press outside doesn't
+ * close it while it holds typed, unsaved input.
  */
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+    /** True when closing asks before discarding, so a press outside may always try to. */
+    asksBeforeClosing?: boolean;
+  }
 >(
   (
-    { className, children, onOpenAutoFocus, onEscapeKeyDown, onPointerDownOutside, ...props },
-    ref,
+    {
+      className,
+      children,
+      asksBeforeClosing = false,
+      onOpenAutoFocus,
+      onEscapeKeyDown,
+      onPointerDownOutside,
+      ...props
+    },
+    forwardedRef,
   ) => {
+    const [ref, keepUnsavedInput] = useKeepUnsavedInput(forwardedRef);
     // Radix reports a press outside on the click that follows it, and a picker's list has
     // closed by then, so whether it was open is noted as the backdrop is pressed.
     const pressClosesList = React.useRef(false);
@@ -101,6 +115,7 @@ const DialogContent = React.forwardRef<
           onPointerDownOutside={(event) => {
             onPointerDownOutside?.(event);
             keepOpenForOtherLayers(event);
+            if (!asksBeforeClosing) keepUnsavedInput(event);
             // As with Escape: the press is for the list, which closes as its input blurs.
             if (pressClosesList.current) event.preventDefault();
             pressClosesList.current = false;

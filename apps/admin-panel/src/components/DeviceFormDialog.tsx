@@ -88,6 +88,8 @@ export function DeviceFormDialog({
     setValue("ownerId", next?.id ?? null);
   }
 
+  const openedWithOwner = device ? device.owner : defaultOwner;
+
   function onSubmit(input: DeviceInput) {
     saveDevice.mutate(
       { id: device?.id, input },
@@ -123,6 +125,8 @@ export function DeviceFormDialog({
             noValidate
             autoComplete="off"
             className="space-y-4"
+            // A pick isn't typed, so the dialog can't tell on its own.
+            data-unsaved={owner?.id !== openedWithOwner?.id}
           >
             <div className="space-y-1.5">
               <label htmlFor="device-manufacturer" className="text-sm font-medium">
