@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
+import { keepOpenForOtherLayers } from "./otherLayers";
 
 const Dialog = DialogPrimitive.Root;
 
@@ -54,40 +55,49 @@ function focusFirstAfterHeader(content: HTMLElement) {
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, onOpenAutoFocus, onEscapeKeyDown, ...props }, ref) => (
-  <DialogPortal>
-    <DialogOverlay />
-    <DialogPrimitive.Content
-      ref={ref}
-      className={cn(
-        // Dialogs cut in: a fast fade and no scale (ADR-0005). `dvh`, so a phone's address bar can't hide the footer.
-        // Centred without a transform and without clipping, so a picker's fixed-position menu can leave the box.
-        "fixed inset-0 z-50 m-auto flex h-fit max-h-[90dvh] w-full max-w-lg flex-col border bg-card data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-[80ms] sm:rounded-lg",
-        className,
-      )}
-      onOpenAutoFocus={(event) => {
-        onOpenAutoFocus?.(event);
-        if (event.defaultPrevented) return;
-        if (
-          event.currentTarget instanceof HTMLElement &&
-          focusFirstAfterHeader(event.currentTarget)
-        ) {
-          event.preventDefault();
-        }
-      }}
-      onEscapeKeyDown={(event) => {
-        onEscapeKeyDown?.(event);
-        // A dialog hears Escape before the field does. With a picker's menu open, the key
-        // is for the menu, which still closes on it.
-        const target = event.target as Element;
-        if (target.closest('[role="combobox"][aria-expanded="true"]')) event.preventDefault();
-      }}
-      {...props}
-    >
-      {children}
-    </DialogPrimitive.Content>
-  </DialogPortal>
-));
+>(
+  (
+    { className, children, onOpenAutoFocus, onEscapeKeyDown, onPointerDownOutside, ...props },
+    ref,
+  ) => (
+    <DialogPortal>
+      <DialogOverlay />
+      <DialogPrimitive.Content
+        ref={ref}
+        className={cn(
+          // Dialogs cut in: a fast fade and no scale (ADR-0005). `dvh`, so a phone's address bar can't hide the footer.
+          // Centred without a transform and without clipping, so a picker's fixed-position menu can leave the box.
+          "fixed inset-0 z-50 m-auto flex h-fit max-h-[90dvh] w-full max-w-lg flex-col border bg-card data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-[80ms] sm:rounded-lg",
+          className,
+        )}
+        onOpenAutoFocus={(event) => {
+          onOpenAutoFocus?.(event);
+          if (event.defaultPrevented) return;
+          if (
+            event.currentTarget instanceof HTMLElement &&
+            focusFirstAfterHeader(event.currentTarget)
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onEscapeKeyDown={(event) => {
+          onEscapeKeyDown?.(event);
+          // A dialog hears Escape before the field does. With a picker's menu open, the key
+          // is for the menu, which still closes on it.
+          const target = event.target as Element;
+          if (target.closest('[role="combobox"][aria-expanded="true"]')) event.preventDefault();
+        }}
+        onPointerDownOutside={(event) => {
+          onPointerDownOutside?.(event);
+          keepOpenForOtherLayers(event);
+        }}
+        {...props}
+      >
+        {children}
+      </DialogPrimitive.Content>
+    </DialogPortal>
+  ),
+);
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 
 /**
