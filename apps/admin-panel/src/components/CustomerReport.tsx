@@ -49,6 +49,8 @@ export function CustomerReport({ service }: { service: ServiceDetail }) {
         id="customer-report"
         rows={8}
         maxLength={CUSTOMER_REPORT_MAX}
+        // Saved without closing the drawer, so the form says what is unsaved.
+        data-unsaved={formState.isDirty}
         // Read-only rather than disabled, so the text stays readable while it is polished.
         readOnly={polish.isPolishing}
         onKeyDown={(event) => {
