@@ -7,7 +7,7 @@ test("language and theme can be changed from the mobile menu with the keyboard a
   page,
 }) => {
   await logIn(page);
-  const trigger = page.getByRole("button", { name: "Meni" });
+  const trigger = page.getByRole("button", { name: "Meni", exact: true });
   await expect(trigger).toBeVisible();
   await trigger.press("Enter");
   const menu = page.getByRole("menu");
