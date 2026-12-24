@@ -1,4 +1,5 @@
 import type { GroupBase, Props } from "react-select";
+import { scrollsFieldAway } from "./fieldView";
 import { FittedMenu } from "./FittedMenu";
 
 /**
@@ -9,7 +10,7 @@ import { FittedMenu } from "./FittedMenu";
  */
 export function selectMenuProps<Option, IsMulti extends boolean>(): Pick<
   Props<Option, IsMulti, GroupBase<Option>>,
-  "components" | "styles" | "menuShouldScrollIntoView"
+  "components" | "styles" | "menuShouldScrollIntoView" | "closeMenuOnScroll"
 > {
   return {
     components: { Menu: FittedMenu },
@@ -20,5 +21,6 @@ export function selectMenuProps<Option, IsMulti extends boolean>(): Pick<
     },
     // FittedMenu fits the list into the room there is, so nothing needs scrolling to it.
     menuShouldScrollIntoView: false,
+    closeMenuOnScroll: scrollsFieldAway,
   };
 }
