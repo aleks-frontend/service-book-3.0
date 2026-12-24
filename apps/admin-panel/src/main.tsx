@@ -19,9 +19,6 @@ installFileDrag();
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <App />
-    {createPortal(
-      <AppToaster />,
-      document.getElementById("toasts")!,
-    )}
+    {createPortal(<AppToaster />, document.getElementById("toasts")!)}
   </React.StrictMode>,
 );
