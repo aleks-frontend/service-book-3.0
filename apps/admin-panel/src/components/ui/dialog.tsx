@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { keepOpenForOtherLayers } from "./otherLayers";
+import { TABBABLE, useReturnFocus } from "./returnFocus";
 import { useKeepUnsavedInput } from "./unsavedInput";
 
 const Dialog = DialogPrimitive.Root;
@@ -30,10 +31,6 @@ const DialogOverlay = React.forwardRef<
   />
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
-
-/** What the keyboard can reach, for picking where a modal opens. */
-const TABBABLE =
-  'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
 /**
  * The close button leads the tab order from the header, but a modal still opens on its
@@ -72,11 +69,13 @@ const DialogContent = React.forwardRef<
       onOpenAutoFocus,
       onEscapeKeyDown,
       onPointerDownOutside,
+      onCloseAutoFocus,
       ...props
     },
     forwardedRef,
   ) => {
-    const [ref, keepUnsavedInput] = useKeepUnsavedInput(forwardedRef);
+    const [returningRef, returnFocus] = useReturnFocus(forwardedRef);
+    const [ref, keepUnsavedInput] = useKeepUnsavedInput(returningRef);
     // Radix reports a press outside on the click that follows it, and a picker's list has
     // closed by then, so whether it was open is noted as the backdrop is pressed.
     const pressClosesList = React.useRef(false);
@@ -104,6 +103,10 @@ const DialogContent = React.forwardRef<
             ) {
               event.preventDefault();
             }
+          }}
+          onCloseAutoFocus={(event) => {
+            onCloseAutoFocus?.(event);
+            returnFocus(event);
           }}
           onEscapeKeyDown={(event) => {
             onEscapeKeyDown?.(event);
