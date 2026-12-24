@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState } from "react";
 import { autoUpdate } from "@floating-ui/dom";
 import { components, type GroupBase, type MenuProps } from "react-select";
+import { viewOf } from "./fieldView";
 
 const MAX_HEIGHT = 256;
 /** The menu's own margin by the field, and as much again to the window's edge. */
@@ -13,7 +14,8 @@ function fit(menu: HTMLElement) {
   if (!field || !list) return;
   const { top, bottom, left, width } = field.getBoundingClientRect();
   const below = window.innerHeight - bottom - MARGINS;
-  const above = top - MARGINS;
+  // Downwards it may float over a footer, but upwards it stops short of a header.
+  const above = top - viewOf(field).top - MARGINS;
   // What the whole list asks for, however short it is at the moment.
   const wanted = Math.min(MAX_HEIGHT, list.scrollHeight + menu.offsetHeight - menu.clientHeight);
   const upwards = wanted > below && above > below;
