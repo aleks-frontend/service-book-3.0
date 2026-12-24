@@ -180,6 +180,8 @@ function EarningsCard() {
                       ]}
                       cursor={{ className: "fill-muted" }}
                       contentStyle={CHART_TOOLTIP}
+                      // Recharts would otherwise write the value in the bar's yellow.
+                      itemStyle={{ color: CHART_TOOLTIP.color }}
                     />
                     {/* Yellow is too faint on white alone; the ink outline carries the bar, as on the logo. */}
                     <Bar
