@@ -25,6 +25,9 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Outside #root, which an open dialog or drawer hides from screen readers. Being a live
+         region already, it is left alone, so toasts are still announced (see `main.tsx`). -->
+    <div id="toasts" aria-live="polite"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
