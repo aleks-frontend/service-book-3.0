@@ -132,17 +132,19 @@ function PrintMenu({ service }: { service: ServiceDetail }) {
   const serviceReport = useDownloadServiceReportMutation();
   const isPending = intakeReceipt.isPending || serviceReport.isPending;
   const Icon = isPending ? Loader2 : Printer;
+  const [open, setOpen] = useState(false);
 
   return (
-    <DropdownMenu>
+    // `aria-disabled`, not `disabled`: the closing menu has to give focus back to the button.
+    <DropdownMenu open={open} onOpenChange={(next) => setOpen(next && !isPending)}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8"
+          className="h-8 w-8 aria-disabled:cursor-default aria-disabled:opacity-50"
           aria-label={t("Print")}
           title={t("Print")}
-          disabled={isPending}
+          aria-disabled={isPending}
         >
           <Icon className={cn("h-4 w-4", isPending && "animate-spin")} aria-hidden />
         </Button>
