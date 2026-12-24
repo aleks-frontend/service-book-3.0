@@ -1,15 +1,24 @@
+import type { GroupBase, Props } from "react-select";
+import { FittedMenu } from "./FittedMenu";
+
 /**
  * Where every picker's menu goes. Fixed, so it floats over a dialog's footer instead of
- * being cut off by the scrolling body. Not portalled: inside a modal dialog, anything
- * outside the dialog's content does not receive clicks.
+ * being cut off by the scrolling body, and `FittedMenu` keeps it inside the window. Not
+ * portalled: inside a modal dialog, anything outside the dialog's content does not receive
+ * clicks.
  */
-export function selectMenuProps(isLoading: boolean) {
+export function selectMenuProps<Option, IsMulti extends boolean>(): Pick<
+  Props<Option, IsMulti, GroupBase<Option>>,
+  "components" | "styles" | "menuShouldScrollIntoView"
+> {
   return {
-    menuPosition: "fixed",
-    menuPlacement: "auto",
-    // react-select measures the room for a menu when it opens, while it may still be
-    // loading, and again only if one of these settings changes. The pixel's difference
-    // makes it measure the loaded list, and shrink it or open it upwards.
-    maxMenuHeight: isLoading ? 255 : 256,
-  } as const;
+    components: { Menu: FittedMenu },
+    styles: {
+      menu: (base) => ({ ...base, position: "fixed", display: "flex", flexDirection: "column" }),
+      // The list scrolls in whatever height the menu has.
+      menuList: (base) => ({ ...base, maxHeight: "none", minHeight: 0 }),
+    },
+    // FittedMenu fits the list into the room there is, so nothing needs scrolling to it.
+    menuShouldScrollIntoView: false,
+  };
 }
