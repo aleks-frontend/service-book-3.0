@@ -129,7 +129,7 @@ export function DevicePicker(props: DevicePickerProps) {
       isClearable={!props.multiple}
       isDisabled={disabled}
       placeholder={placeholder}
-      {...selectMenuProps(isFetching)}
+      {...selectMenuProps<Option, boolean>()}
       noOptionsMessage={() => t("No devices match your search.")}
       loadingMessage={() => t("Loading…")}
       unstyled
