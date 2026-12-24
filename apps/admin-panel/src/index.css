@@ -189,3 +189,11 @@
   --yarl__button_filter: none;
   --yarl__color_button_active: hsl(48 100% 48%);
 }
+
+/* The lightbox's buttons run along its top edge, where a narrow screen shows toasts (see
+   `AppToaster`), so there they drop below them. */
+@media (max-width: 639px) {
+  body:has(.yarl__portal) [data-rht-toaster] {
+    top: 64px !important;
+  }
+}
