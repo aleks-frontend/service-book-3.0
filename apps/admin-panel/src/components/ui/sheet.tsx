@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { keepOpenForOtherLayers } from "./otherLayers";
+import { useReturnFocus } from "./returnFocus";
 import { useKeepUnsavedInput } from "./unsavedInput";
 
 const Sheet = SheetPrimitive.Root;
@@ -43,10 +44,19 @@ const SheetContent = React.forwardRef<
   SheetContentProps
 >(
   (
-    { className, children, showClose = true, dimmed = true, onPointerDownOutside, ...props },
+    {
+      className,
+      children,
+      showClose = true,
+      dimmed = true,
+      onPointerDownOutside,
+      onCloseAutoFocus,
+      ...props
+    },
     forwardedRef,
   ) => {
-    const [ref, keepUnsavedInput] = useKeepUnsavedInput(forwardedRef);
+    const [returningRef, returnFocus] = useReturnFocus(forwardedRef);
+    const [ref, keepUnsavedInput] = useKeepUnsavedInput(returningRef);
     return (
       <SheetPortal>
         {/* Still there when transparent, so a click outside closes this drawer only. */}
@@ -58,6 +68,10 @@ const SheetContent = React.forwardRef<
             "fixed inset-y-0 right-0 z-50 flex h-full w-full flex-col gap-4 overflow-y-auto border-l-4 border-primary bg-card p-6 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:slide-in-from-right-10 data-[state=closed]:slide-out-to-right-10 data-[state=open]:duration-[160ms] data-[state=closed]:duration-[120ms] data-[state=open]:ease-snap sm:max-w-md",
             className,
           )}
+          onCloseAutoFocus={(event) => {
+            onCloseAutoFocus?.(event);
+            returnFocus(event);
+          }}
           onPointerDownOutside={(event) => {
             onPointerDownOutside?.(event);
             keepOpenForOtherLayers(event);

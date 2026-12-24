@@ -30,7 +30,7 @@ test("a staff member registers a service for a new customer and opens it via ?se
   await customerDialog.getByLabel("Telefon").fill("0601112233");
   await customerDialog.getByRole("button", { name: "Dodaj mušteriju" }).click();
   await expect(customerDialog).toBeHidden();
-  await expect(addDialog.getByText("Petar Petrović")).toBeVisible();
+  await expect(addDialog.getByText("Petar Petrović", { exact: true })).toBeVisible();
 
   // A new device for them, created inline.
   await addDialog.getByRole("button", { name: "Novi uređaj" }).click();

@@ -58,6 +58,13 @@ export function PhotoThumbnails({
     [compact, measureList],
   );
   const controller = useRef<ControllerRef>(null);
+  // The tile the viewer was opened from. The viewer remembers it itself, except once it
+  // has made way for the delete confirmation and come back.
+  const openedFrom = useRef<HTMLButtonElement | null>(null);
+  function view(n: number, tileButton: HTMLButtonElement) {
+    openedFrom.current = tileButton;
+    setIndex(n);
+  }
   const [index, setIndex] = useState(-1);
   const open = index >= 0;
   const alt = (n: number) => t("Photo {{n}}", { n: n + 1 });
@@ -119,7 +126,7 @@ export function PhotoThumbnails({
                 tile,
               )}
               aria-label={t("Show older photos ({{n}})", { n: hidden })}
-              onClick={() => setIndex(hidden - 1)}
+              onClick={(event) => view(hidden - 1, event.currentTarget)}
             >
               +{hidden}
             </button>
@@ -133,7 +140,7 @@ export function PhotoThumbnails({
               <button
                 type="button"
                 className="block rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() => setIndex(n)}
+                onClick={(event) => view(n, event.currentTarget)}
               >
                 <img
                   src={thumbnailUrl(photo.id)}
@@ -163,7 +170,11 @@ export function PhotoThumbnails({
         open={open}
         index={Math.max(index, 0)}
         close={() => setIndex(-1)}
-        on={{ view: ({ index }) => setIndex(index) }}
+        on={{
+          view: ({ index }) => setIndex(index),
+          // After the viewer's own hand-back, which this overrules.
+          exited: () => setTimeout(() => openedFrom.current?.focus()),
+        }}
         controller={{ ref: controller }}
         slides={photos.map((photo, n) => ({
           src: photoUrl(photo.id),
