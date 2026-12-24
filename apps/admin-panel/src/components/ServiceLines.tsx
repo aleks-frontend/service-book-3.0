@@ -207,6 +207,8 @@ export function ServiceLines({ service }: ServiceLinesProps) {
                     min={1}
                     step={1}
                     aria-label={t("Quantity")}
+                    // Saved as the field loses focus.
+                    data-unsaved={false}
                     aria-invalid={parseQuantity(quantityText) === null}
                     className={cn(
                       "h-8 w-20",
@@ -224,6 +226,8 @@ export function ServiceLines({ service }: ServiceLinesProps) {
                     min={0}
                     step={1}
                     aria-label={t("Unit price (RSD)")}
+                    // Saved as the field loses focus.
+                    data-unsaved={false}
                     aria-invalid={parsePrice(priceText) === null}
                     className={cn(
                       "h-8 w-28",
@@ -380,6 +384,7 @@ function AddLineForm({ service, isAdding, onAdd, onDone }: AddLineFormProps) {
           noValidate
           autoComplete="off"
           className="space-y-4"
+          data-unsaved={action !== null || device !== null}
         >
           <div className="inline-flex overflow-hidden rounded-md border border-input" role="group">
             <button

@@ -41,7 +41,7 @@ export function AddPhotosDialog({ serviceId, photos, onClose }: AddPhotosDialogP
 
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent aria-describedby={undefined}>
+      <DialogContent aria-describedby={undefined} asksBeforeClosing>
         <DialogHeader>
           <DialogTitle>{t("Add photos")}</DialogTitle>
         </DialogHeader>
