@@ -1,4 +1,5 @@
 import React from "react";
+import { createPortal } from "react-dom";
 import ReactDOM from "react-dom/client";
 import * as Sentry from "@sentry/react";
 import { Toaster } from "react-hot-toast";
@@ -18,19 +19,22 @@ installFileDrag();
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <App />
-    <Toaster
-      position="bottom-right"
-      toastOptions={{
-        duration: 4000,
-        // Flat, on the theme's tokens: no shadow or rounding, a rule around it.
-        style: {
-          background: "hsl(var(--popover))",
-          color: "hsl(var(--popover-foreground))",
-          border: "1px solid hsl(var(--input))",
-          borderRadius: "var(--radius)",
-          boxShadow: "none",
-        },
-      }}
-    />
+    {createPortal(
+      <Toaster
+        position="bottom-right"
+        toastOptions={{
+          duration: 4000,
+          // Flat, on the theme's tokens: no shadow or rounding, a rule around it.
+          style: {
+            background: "hsl(var(--popover))",
+            color: "hsl(var(--popover-foreground))",
+            border: "1px solid hsl(var(--input))",
+            borderRadius: "var(--radius)",
+            boxShadow: "none",
+          },
+        }}
+      />,
+      document.getElementById("toasts")!,
+    )}
   </React.StrictMode>,
 );
