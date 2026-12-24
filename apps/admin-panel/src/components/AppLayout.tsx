@@ -4,15 +4,16 @@ import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { LogOut, Menu } from "lucide-react";
 import { CompanyLogo } from "./CompanyLogo";
-import { LanguageSwitcher } from "./LanguageSwitcher";
+import { LanguageMenuItems, LanguageSwitcher } from "./LanguageSwitcher";
 import { Logo } from "./Logo";
 import { ServiceReportOfferProvider } from "./ServiceReportOfferProvider";
-import { ThemeToggle } from "./ThemeToggle";
+import { ThemeMenuItem, ThemeToggle } from "./ThemeToggle";
 import { Button } from "./ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { cn } from "@/lib/utils";
@@ -102,10 +103,11 @@ export function AppLayout() {
                     <NavLink to={to}>{t(labelKey)}</NavLink>
                   </DropdownMenuItem>
                 ))}
-                <div className="flex gap-1 px-2 py-2 sm:hidden">
-                  <LanguageSwitcher />
-                  <ThemeToggle />
-                </div>
+                <DropdownMenuSeparator className="sm:hidden" />
+                <LanguageMenuItems className="sm:hidden" />
+                <DropdownMenuSeparator className="sm:hidden" />
+                <ThemeMenuItem className="sm:hidden" />
+                <DropdownMenuSeparator className="sm:hidden" />
                 <DropdownMenuItem onSelect={handleLogOut} className="cursor-pointer sm:hidden">
                   {t("Log out")}
                 </DropdownMenuItem>

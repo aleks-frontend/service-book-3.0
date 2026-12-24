@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
-import { LANGUAGES, changeLanguage } from "@/i18n";
+import { LANGUAGES, changeLanguage, type Language } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "./ui/dropdown-menu";
 
 const LANGUAGE_NAMES = { sr: "Srpski", hu: "Magyar", en: "English" } as const;
 
@@ -32,5 +33,31 @@ export function LanguageSwitcher({ className }: { className?: string }) {
         );
       })}
     </div>
+  );
+}
+
+/** The same choice as menu items: a menu only lets the keyboard reach those. */
+export function LanguageMenuItems({ className }: { className?: string }) {
+  const { i18n, t } = useTranslation();
+
+  return (
+    <DropdownMenuRadioGroup
+      aria-label={t("Language")}
+      value={i18n.resolvedLanguage}
+      onValueChange={(language) => changeLanguage(language as Language)}
+      className={className}
+    >
+      {LANGUAGES.map((language) => (
+        <DropdownMenuRadioItem
+          key={language}
+          value={language}
+          lang={language}
+          // The menu stays open, so the theme can be set in the same visit.
+          onSelect={(event) => event.preventDefault()}
+        >
+          {LANGUAGE_NAMES[language]}
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
   );
 }
