@@ -1,13 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { today } from "./dates.js";
 import { logIn } from "./logIn.js";
+import { post } from "./post.js";
 
 // The UI defaults to Serbian (sr).
-
-async function post(page: Page, path: string, data: object) {
-  const response = await page.request.post(path, { data });
-  expect(response.ok()).toBe(true);
-  return response.json();
-}
 
 /** Every line of the dialog's text is drawn inside the dialog, so none of it is cut off. */
 async function expectTextInside(dialog: Locator) {
@@ -15,19 +11,24 @@ async function expectTextInside(dialog: Locator) {
   const spill = await dialog.evaluate((box) => {
     const { left, right } = box.getBoundingClientRect();
     const texts = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
-    let worst = 0;
+    const spilled = new Set<string>();
     while (texts.nextNode()) {
-      // Text for screen readers only is not drawn.
-      if (texts.currentNode.parentElement?.closest(".sr-only")) continue;
+      const parent = texts.currentNode.parentElement!;
+      // Text for screen readers only is not drawn, and a line cut short with "…" is meant to be.
+      if (parent.closest(".sr-only") || getComputedStyle(parent).textOverflow === "ellipsis") {
+        continue;
+      }
       const range = document.createRange();
       range.selectNodeContents(texts.currentNode);
       for (const line of Array.from(range.getClientRects())) {
-        worst = Math.max(worst, line.right - right, left - line.left);
+        if (Math.round(Math.max(line.right - right, left - line.left)) > 0) {
+          spilled.add(parent.outerHTML.slice(0, 160));
+        }
       }
     }
-    return Math.round(worst);
+    return [...spilled];
   });
-  expect(spill, "pixels of text outside the dialog").toBe(0);
+  expect(spill, "text outside the dialog").toEqual([]);
 }
 
 async function expectWrappedThenDelete(page: Page, title: string, name: string) {
@@ -38,10 +39,44 @@ async function expectWrappedThenDelete(page: Page, title: string, name: string) 
   await expect(dialog).toBeHidden();
 }
 
-for (const [size, viewport] of [
+const SIZES = [
   ["a desktop", { width: 1440, height: 900 }],
   ["a phone", { width: 375, height: 740 }],
-] as const) {
+] as const;
+
+for (const [size, viewport] of SIZES) {
+  test(`on ${size}, a long name without spaces wraps inside a drawer`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await logIn(page);
+    await expect(page).toHaveURL("/services");
+    const long = `Fioka${viewport.width}${"imebezrazmaka".repeat(8)}`;
+    const customer = await post(page, "/api/customers", { name: long, phone: "0601" });
+    const device = await post(page, "/api/devices", { model: long, ownerId: customer.id });
+    const action = await post(page, "/api/actions", { name: `${long}U`, price: 100 });
+    const service = await post(page, "/api/services", {
+      customerId: customer.id,
+      deviceIds: [device.id],
+      date: today(),
+    });
+    await post(page, `/api/services/${service.id}/lines`, {
+      type: "WORK",
+      actionId: action.id,
+      quantity: 1,
+      unitPrice: 100,
+    });
+
+    for (const url of [
+      `/customers?customer=${customer.id}`,
+      `/devices?device=${device.id}`,
+      `/services?service=${service.id}`,
+    ]) {
+      await page.goto(url);
+      const drawer = page.getByRole("dialog");
+      await expect(drawer).toContainText(long);
+      await expectTextInside(drawer);
+    }
+  });
+
   test(`on ${size}, a long name without spaces wraps inside a delete confirmation`, async ({
     page,
   }) => {

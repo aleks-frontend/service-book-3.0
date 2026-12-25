@@ -98,24 +98,40 @@ test("a toast raised while a dialog is open is announced to screen readers", asy
 
 /** Fails if the toast saying `message` lies over any of the dialog's (or drawer's) buttons. */
 async function expectButtonsClear(page: Page, dialog: Locator, message: string) {
-  const toast = page.getByRole("status").filter({ hasText: message }).locator("..");
+  const toast = page.getByRole("status").filter({ hasText: message }).first().locator("..");
   // Once it has slid in: on its way it is off the screen, clear of everything.
   await toast.evaluate((element) =>
     Promise.all(element.getAnimations().map((animation) => animation.finished)),
   );
-  const over = (await toast.boundingBox())!;
-  const buttons = await dialog.getByRole("button").all();
-  expect(buttons.length).toBeGreaterThan(0);
-  for (const button of buttons) {
-    const box = await button.boundingBox();
-    if (!box) continue;
-    const covered =
-      box.x < over.x + over.width &&
-      over.x < box.x + box.width &&
-      box.y < over.y + over.height &&
-      over.y < box.y + box.height;
-    expect(covered, `the toast covers ${await button.evaluate((b) => b.outerHTML)}`).toBe(false);
-  }
+  const buttons = dialog.getByRole("button");
+  expect(await buttons.count()).toBeGreaterThan(0);
+  const covered = await buttons.evaluateAll(
+    (elements, toast) => {
+      const over = toast!.getBoundingClientRect();
+      const toaster = toast!.closest<HTMLElement>("[data-rht-toaster]")!;
+      // Out of the way, to see what a press would reach without it: a button scrolled under a
+      // header or a footer is not the toast's doing.
+      const shown = toaster.style.display;
+      toaster.style.display = "none";
+      const found = elements.filter((button) => {
+        const box = button.getBoundingClientRect();
+        const left = Math.max(box.left, over.left);
+        const right = Math.min(box.right, over.right);
+        const top = Math.max(box.top, over.top);
+        const bottom = Math.min(box.bottom, over.bottom);
+        for (let x = left + 1; x < right; x += 4) {
+          for (let y = top + 1; y < bottom; y += 4) {
+            if (button.contains(document.elementFromPoint(x, y))) return true;
+          }
+        }
+        return false;
+      });
+      toaster.style.display = shown;
+      return found.map((button) => button.outerHTML);
+    },
+    await toast.elementHandle(),
+  );
+  expect(covered, "buttons under the toast").toEqual([]);
 }
 
 test.describe("on a phone", () => {
@@ -158,3 +174,45 @@ test.describe("on a phone", () => {
     await expectButtonsClear(page, lightbox, LINK_COPIED);
   });
 });
+
+for (const [size, viewport] of [
+  ["a small phone in landscape", { width: 568, height: 320 }],
+  ["a phone in landscape", { width: 667, height: 375 }],
+  ["a large phone in landscape", { width: 932, height: 430 }],
+  ["a small laptop window", { width: 1024, height: 700 }],
+  ["a tall tablet", { width: 768, height: 1024 }],
+] as const) {
+  test.describe(`on ${size}`, () => {
+    test.use({ viewport, hasTouch: true });
+
+    test("a toast leaves the buttons of dialogs, drawers and the lightbox clear", async ({
+      page,
+    }) => {
+      const { drawer, serviceId } = await openService(page, `Ležeći ${viewport.width}`);
+      await addPhoto(page, serviceId);
+
+      const dialog = await failToSave(page);
+      await expectButtonsClear(page, dialog, SAVE_FAILED);
+      await dialog.getByRole("button", { name: "Otkaži" }).click();
+      await expect(dialog).toBeHidden();
+      await expectButtonsClear(page, drawer, SAVE_FAILED);
+      // Gone before the next one.
+      await expect(page.getByText(SAVE_FAILED)).toBeHidden({ timeout: 10_000 });
+
+      await drawer.getByRole("button", { name: "Kopiraj javni link" }).click();
+      await expect(page.getByText(LINK_COPIED)).toBeVisible();
+      await expectButtonsClear(page, drawer, LINK_COPIED);
+      // A drawer over the drawer, with its button back.
+      await drawer.getByRole("button", { name: `Ležeći ${viewport.width}` }).click();
+      const stacked = page.getByRole("dialog", { name: `Ležeći ${viewport.width}` });
+      await expect(stacked.getByRole("button", { name: /^Nazad na/ })).toBeVisible();
+      await expectButtonsClear(page, stacked, LINK_COPIED);
+      await stacked.getByRole("button", { name: /^Nazad na/ }).click();
+      await expect(stacked).toBeHidden();
+
+      await drawer.getByRole("button", { name: "Kopiraj javni link" }).click();
+      const lightbox = await openLightbox(page, drawer);
+      await expectButtonsClear(page, lightbox, LINK_COPIED);
+    });
+  });
+}

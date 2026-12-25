@@ -1,6 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { today } from "./dates.js";
+import { openService } from "./openService.js";
+import { holdDeletes } from "./holdDeletes.js";
 import { logIn } from "./logIn.js";
+import { post } from "./post.js";
 
 // The UI defaults to Serbian (sr).
 
@@ -107,10 +110,14 @@ test("the table/cards toggle switches the list view and is remembered", async ({
 
   // A service to show, created through the API with the page's session.
   const customer = await (
-    await page.request.post("/api/customers", { data: { name: "Jovana Jović", phone: "0612" } })
+    await page.request.post("/api/customers", {
+      data: { name: "Jovana Jović", phone: "0612" },
+    })
   ).json();
   const device = await (
-    await page.request.post("/api/devices", { data: { model: "ThinkPad", ownerId: customer.id } })
+    await page.request.post("/api/devices", {
+      data: { model: "ThinkPad", ownerId: customer.id },
+    })
   ).json();
   const created = await page.request.post("/api/services", {
     data: { customerId: customer.id, deviceIds: [device.id], date: today() },
@@ -145,17 +152,15 @@ test("a work line starts at the action's price, and the total follows quantity a
   await expect(page).toHaveURL("/services");
   await showTable(page);
 
-  const post = async (path: string, data: object) =>
-    (await page.request.post(path, { data })).json();
-  const customer = await post("/api/customers", { name: "Milan Milić", phone: "0634" });
-  const device = await post("/api/devices", { model: "Pixel 7", ownerId: customer.id });
+  const customer = await post(page, "/api/customers", { name: "Milan Milić", phone: "0634" });
+  const device = await post(page, "/api/devices", { model: "Pixel 7", ownerId: customer.id });
   // More actions sorting before it than the picker shows at once, so typing has
   // to find it on the server.
   for (let n = 1; n <= 11; n++) {
-    await post("/api/actions", { name: `Antena ${n}`, price: 100 });
+    await post(page, "/api/actions", { name: `Antena ${n}`, price: 100 });
   }
-  await post("/api/actions", { name: "Zamena ekrana", price: 4500 });
-  const service = await post("/api/services", {
+  await post(page, "/api/actions", { name: "Zamena ekrana", price: 4500 });
+  const service = await post(page, "/api/services", {
     customerId: customer.id,
     deviceIds: [device.id],
     date: today(),
@@ -206,11 +211,9 @@ test("an action or device missing from the pickers is created from the add-line 
   await logIn(page);
   await expect(page).toHaveURL("/services");
 
-  const post = async (path: string, data: object) =>
-    (await page.request.post(path, { data })).json();
-  const customer = await post("/api/customers", { name: "Nada Nadić", phone: "0645" });
-  const device = await post("/api/devices", { model: "Aspire 5", ownerId: customer.id });
-  const service = await post("/api/services", {
+  const customer = await post(page, "/api/customers", { name: "Nada Nadić", phone: "0645" });
+  const device = await post(page, "/api/devices", { model: "Aspire 5", ownerId: customer.id });
+  const service = await post(page, "/api/services", {
     customerId: customer.id,
     deviceIds: [device.id],
     date: today(),
@@ -267,11 +270,9 @@ test("Escape closes a picker's open menu first, and the dialog only after that",
   await logIn(page);
   await expect(page).toHaveURL("/services");
 
-  const post = async (path: string, data: object) =>
-    (await page.request.post(path, { data })).json();
-  const customer = await post("/api/customers", { name: "Esad Esić", phone: "0646" });
-  const device = await post("/api/devices", { model: "Latitude 7490", ownerId: customer.id });
-  const service = await post("/api/services", {
+  const customer = await post(page, "/api/customers", { name: "Esad Esić", phone: "0646" });
+  const device = await post(page, "/api/devices", { model: "Latitude 7490", ownerId: customer.id });
+  const service = await post(page, "/api/services", {
     customerId: customer.id,
     deviceIds: [device.id],
     date: today(),
@@ -302,11 +303,9 @@ test("a one-click status change from the list shows in the badge and in the Log 
   await expect(page).toHaveURL("/services");
   await showTable(page);
 
-  const post = async (path: string, data: object) =>
-    (await page.request.post(path, { data })).json();
-  const customer = await post("/api/customers", { name: "Sara Sarić", phone: "0656" });
-  const device = await post("/api/devices", { model: "Galaxy Tab", ownerId: customer.id });
-  const service = await post("/api/services", {
+  const customer = await post(page, "/api/customers", { name: "Sara Sarić", phone: "0656" });
+  const device = await post(page, "/api/devices", { model: "Galaxy Tab", ownerId: customer.id });
+  const service = await post(page, "/api/services", {
     customerId: customer.id,
     deviceIds: [device.id],
     date: today(),
@@ -372,13 +371,14 @@ test("search, status filter and empty state narrow the services list", async ({ 
   await expect(page).toHaveURL("/services");
   await showTable(page);
 
-  const post = async (path: string, data: object) =>
-    (await page.request.post(path, { data })).json();
-  const customer = await post("/api/customers", { name: "Teodora Tešić", phone: "069 987 6543" });
-  const device = await post("/api/devices", { model: "Redmi Note 12", ownerId: customer.id });
+  const customer = await post(page, "/api/customers", {
+    name: "Teodora Tešić",
+    phone: "069 987 6543",
+  });
+  const device = await post(page, "/api/devices", { model: "Redmi Note 12", ownerId: customer.id });
   const on = (date: string) => ({ customerId: customer.id, deviceIds: [device.id], date });
-  const received = await post("/api/services", on("2026-02-01"));
-  const inProgress = await post("/api/services", on("2026-02-02"));
+  const received = await post(page, "/api/services", on("2026-02-01"));
+  const inProgress = await post(page, "/api/services", on("2026-02-02"));
   await page.request.put(`/api/services/${inProgress.id}/status`, {
     data: { status: "IN_PROGRESS" },
   });
@@ -435,4 +435,34 @@ test("on a short screen the New service modal keeps its title and save button in
   await expect(lastControl).toBeInViewport({ ratio: 1 });
   await expect(title).toBeInViewport({ ratio: 1 });
   await expect(create).toBeInViewport({ ratio: 1 });
+});
+
+test("removing a line keeps focus on its button, which ignores a second press", async ({
+  page,
+}) => {
+  const { drawer, serviceId } = await openService(page, "Uklon Uklonić");
+  const action = await (
+    await page.request.post("/api/actions", { data: { name: "Uklanjanje", price: 500 } })
+  ).json();
+  const added = await page.request.post(`/api/services/${serviceId}/lines`, {
+    data: { type: "WORK", actionId: action.id, quantity: 1, unitPrice: 500 },
+  });
+  expect(added.status()).toBe(201);
+  await page.reload();
+  let sent = 0;
+  page.on("request", (request) => {
+    if (request.method() === "DELETE") sent++;
+  });
+  const release = await holdDeletes(page, "**/lines/*");
+
+  const remove = drawer.getByRole("button", { name: "Ukloni stavku" });
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  await expect(remove).toHaveAttribute("aria-disabled", "true");
+  await expect(remove).not.toHaveAttribute("disabled", /.*/);
+  await expect(remove).toBeFocused();
+  await page.keyboard.press("Enter");
+  release();
+  await expect(drawer.getByTestId("service-line")).toHaveCount(0);
+  expect(sent).toBe(1);
 });

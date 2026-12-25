@@ -1,16 +1,11 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { today } from "./dates.js";
 import { logIn } from "./logIn.js";
+import { post } from "./post.js";
 
 // The UI defaults to Serbian (sr).
 
 const SHORT = { width: 1280, height: 520 };
-
-async function post(page: Page, path: string, data: object) {
-  const response = await page.request.post(path, { data });
-  expect(response.ok()).toBe(true);
-  return response.json();
-}
 
 /** A service open in its drawer, and enough actions to fill a picker's list. */
 async function openAddLine(page: Page, name: string) {

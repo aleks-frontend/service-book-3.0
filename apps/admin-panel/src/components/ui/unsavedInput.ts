@@ -1,5 +1,7 @@
 import * as React from "react";
 
+import { assignRef } from "./assignRef";
+
 /**
  * Whether a dialog or drawer holds typed, unsaved input, so a press outside must not
  * close it. A text field counts while it differs from what it held before the user
@@ -52,8 +54,7 @@ export function useKeepUnsavedInput<T extends HTMLElement>(forwarded: React.Forw
   const ref = React.useCallback(
     (element: T | null) => {
       content.current = element;
-      if (typeof forwarded === "function") forwarded(element);
-      else if (forwarded) forwarded.current = element;
+      assignRef(forwarded, element);
     },
     [forwarded],
   );

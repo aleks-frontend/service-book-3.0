@@ -1,11 +1,13 @@
 import type { ClassNamesConfig, GroupBase } from "react-select";
 import { cn } from "@/lib/utils";
+import { PICKER_FIELD } from "./fieldView";
 
 /** Tailwind classes for an `unstyled` react-select, matching the app's inputs. */
 export function selectClassNames<Option, IsMulti extends boolean>(
   invalid: boolean | undefined,
 ): ClassNamesConfig<Option, IsMulti, GroupBase<Option>> {
   return {
+    container: () => PICKER_FIELD,
     control: ({ isFocused, isDisabled }) =>
       cn(
         "min-h-9 rounded-md border border-input bg-card px-3 text-sm",

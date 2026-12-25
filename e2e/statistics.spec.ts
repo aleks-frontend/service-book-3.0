@@ -1,31 +1,34 @@
 import { expect, test, type Page } from "@playwright/test";
 import { logIn } from "./logIn.js";
+import { post } from "./post.js";
 
 // The UI defaults to Serbian (sr). The services are dated in 2019, away from
 // the other tests' services, which share the database.
 
 /** Services in March and July 2019 through the API with the page's session, plus a cancelled one. */
 async function servicesIn2019(page: Page) {
-  const post = async (path: string, data: object) =>
-    (await page.request.post(path, { data })).json();
-  const customer = await post("/api/customers", { name: "Statistika", phone: "0661" });
-  const device = await post("/api/devices", { model: "Pixel 4", ownerId: customer.id });
-  const action = await post("/api/actions", { name: "Zamena baterije", price: 5000 });
-  const cable = await post("/api/devices", { model: "Kabl" });
+  const customer = await post(page, "/api/customers", { name: "Statistika", phone: "0661" });
+  const device = await post(page, "/api/devices", { model: "Pixel 4", ownerId: customer.id });
+  const action = await post(page, "/api/actions", { name: "Zamena baterije", price: 5000 });
+  const cable = await post(page, "/api/devices", { model: "Kabl" });
 
   const service = async (date: string) =>
-    post("/api/services", { customerId: customer.id, deviceIds: [device.id], date });
+    post(page, "/api/services", { customerId: customer.id, deviceIds: [device.id], date });
   const march = await service("2019-03-10");
-  await post(`/api/services/${march.id}/lines`, { type: "WORK", actionId: action.id, quantity: 1 });
+  await post(page, `/api/services/${march.id}/lines`, {
+    type: "WORK",
+    actionId: action.id,
+    quantity: 1,
+  });
   const july = await service("2019-07-20");
-  await post(`/api/services/${july.id}/lines`, {
+  await post(page, `/api/services/${july.id}/lines`, {
     type: "SALE",
     deviceId: cable.id,
     quantity: 2,
     unitPrice: 1500,
   });
   const cancelled = await service("2019-05-05");
-  await post(`/api/services/${cancelled.id}/lines`, {
+  await post(page, `/api/services/${cancelled.id}/lines`, {
     type: "WORK",
     actionId: action.id,
     quantity: 3,
@@ -105,16 +108,14 @@ test("the earnings chart tooltip is readable in both themes", async ({ page }) =
   await logIn(page);
   await expect(page).toHaveURL("/services");
   // A year of its own, so the totals the other test expects stay as they are.
-  const post = async (path: string, data: object) =>
-    (await page.request.post(path, { data })).json();
-  const customer = await post("/api/customers", { name: "Oblačić", phone: "0662" });
-  const cable = await post("/api/devices", { model: "Punjač" });
-  const service = await post("/api/services", {
+  const customer = await post(page, "/api/customers", { name: "Oblačić", phone: "0662" });
+  const cable = await post(page, "/api/devices", { model: "Punjač" });
+  const service = await post(page, "/api/services", {
     customerId: customer.id,
     deviceIds: [cable.id],
     date: "2018-03-10",
   });
-  await post(`/api/services/${service.id}/lines`, {
+  await post(page, `/api/services/${service.id}/lines`, {
     type: "SALE",
     deviceId: cable.id,
     quantity: 1,

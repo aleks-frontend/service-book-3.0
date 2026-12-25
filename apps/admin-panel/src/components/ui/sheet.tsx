@@ -3,9 +3,7 @@ import * as SheetPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { keepOpenForOtherLayers } from "./otherLayers";
-import { useReturnFocus } from "./returnFocus";
-import { useKeepUnsavedInput } from "./unsavedInput";
+import { useModalContent } from "./useModalContent";
 
 const Sheet = SheetPrimitive.Root;
 
@@ -49,34 +47,32 @@ const SheetContent = React.forwardRef<
       children,
       showClose = true,
       dimmed = true,
+      onBlur,
+      onEscapeKeyDown,
       onPointerDownOutside,
       onCloseAutoFocus,
       ...props
     },
     forwardedRef,
   ) => {
-    const [returningRef, returnFocus] = useReturnFocus(forwardedRef);
-    const [ref, keepUnsavedInput] = useKeepUnsavedInput(returningRef);
+    const { overlayProps, contentProps } = useModalContent(forwardedRef, {
+      onBlur,
+      onEscapeKeyDown,
+      onPointerDownOutside,
+      onCloseAutoFocus,
+    });
     return (
       <SheetPortal>
         {/* Still there when transparent, so a click outside closes this drawer only. */}
-        <SheetOverlay className={cn(!dimmed && "bg-transparent")} />
+        <SheetOverlay {...overlayProps} className={cn(!dimmed && "bg-transparent")} />
         <SheetPrimitive.Content
-          ref={ref}
+          {...contentProps}
           className={cn(
             // Slides in fast from the right with a sharp ease-out (ADR-0005).
-            "fixed inset-y-0 right-0 z-50 flex h-full w-full flex-col gap-4 overflow-y-auto border-l-4 border-primary bg-card p-6 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:slide-in-from-right-10 data-[state=closed]:slide-out-to-right-10 data-[state=open]:duration-[160ms] data-[state=closed]:duration-[120ms] data-[state=open]:ease-snap sm:max-w-md",
+            // `break-words`: text from the database wraps, even a single long word.
+            "fixed inset-y-0 right-0 z-50 flex h-full w-full flex-col gap-4 overflow-y-auto break-words border-l-4 border-primary bg-card p-6 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:slide-in-from-right-10 data-[state=closed]:slide-out-to-right-10 data-[state=open]:duration-[160ms] data-[state=closed]:duration-[120ms] data-[state=open]:ease-snap sm:max-w-md",
             className,
           )}
-          onCloseAutoFocus={(event) => {
-            onCloseAutoFocus?.(event);
-            returnFocus(event);
-          }}
-          onPointerDownOutside={(event) => {
-            onPointerDownOutside?.(event);
-            keepOpenForOtherLayers(event);
-            keepUnsavedInput(event);
-          }}
           {...props}
         >
           {children}

@@ -1,5 +1,7 @@
 import * as React from "react";
 
+import { assignRef } from "./assignRef";
+
 /**
  * Where focus goes when a dialog or drawer closes: back to what opened it, or to a
  * neighbour if that is gone. Ours are controlled, without a `DialogTrigger`, so Radix
@@ -128,8 +130,7 @@ export function useReturnFocus<T extends HTMLElement>(forwarded: React.Forwarded
         const opener = [...recent].reverse().find((place) => !content.contains(place.element));
         if (opener) openedFrom.set(content, opener);
       }
-      if (typeof forwarded === "function") forwarded(content);
-      else if (forwarded) forwarded.current = content;
+      assignRef(forwarded, content);
     },
     [forwarded],
   );

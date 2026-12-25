@@ -5,10 +5,8 @@ import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
-import { keepOpenForOtherLayers } from "./otherLayers";
-import { TABBABLE, useReturnFocus } from "./returnFocus";
-import { useKeepFocusMove } from "./useKeepFocusMove";
-import { useKeepUnsavedInput } from "./unsavedInput";
+import { TABBABLE } from "./returnFocus";
+import { useModalContent } from "./useModalContent";
 
 const Dialog = DialogPrimitive.Root;
 
@@ -47,9 +45,6 @@ function focusFirstAfterHeader(content: HTMLElement) {
   return false;
 }
 
-/** A picker's input while its list is open. */
-const OPEN_COMBOBOX = '[role="combobox"][aria-expanded="true"]';
-
 /**
  * A centred box of three rows: a `DialogHeader` and a `DialogFooter` that stay put, and a
  * `DialogBody` between them that is the only part that scrolls. A press outside doesn't
@@ -66,8 +61,9 @@ const DialogContent = React.forwardRef<
     {
       className,
       children,
-      asksBeforeClosing = false,
+      asksBeforeClosing,
       onOpenAutoFocus,
+      onBlur,
       onEscapeKeyDown,
       onPointerDownOutside,
       onCloseAutoFocus,
@@ -75,21 +71,18 @@ const DialogContent = React.forwardRef<
     },
     forwardedRef,
   ) => {
-    const [returningRef, returnFocus] = useReturnFocus(forwardedRef);
-    const [ref, keepUnsavedInput] = useKeepUnsavedInput(returningRef);
-    // Radix reports a press outside on the click that follows it, and a picker's list has
-    // closed by then, so whether it was open is noted as the backdrop is pressed.
-    const pressClosesList = React.useRef(false);
-    const keepFocusMove = useKeepFocusMove();
+    const { overlayProps, contentProps } = useModalContent(forwardedRef, {
+      asksBeforeClosing,
+      onBlur,
+      onEscapeKeyDown,
+      onPointerDownOutside,
+      onCloseAutoFocus,
+    });
     return (
       <DialogPortal>
-        <DialogOverlay
-          onPointerDown={() => {
-            pressClosesList.current = !!document.activeElement?.matches(OPEN_COMBOBOX);
-          }}
-        />
+        <DialogOverlay {...overlayProps} />
         <DialogPrimitive.Content
-          ref={ref}
+          {...contentProps}
           className={cn(
             // Dialogs cut in: a fast fade and no scale (ADR-0005). `dvh`, so a phone's address bar can't hide the footer.
             // Centred without a transform and without clipping, so a picker's fixed-position menu can leave the box.
@@ -97,7 +90,6 @@ const DialogContent = React.forwardRef<
             "fixed inset-0 z-50 m-auto flex h-fit max-h-[90dvh] w-full max-w-lg flex-col break-words border bg-card data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-[80ms] sm:rounded-lg",
             className,
           )}
-          onBlur={keepFocusMove}
           onOpenAutoFocus={(event) => {
             onOpenAutoFocus?.(event);
             if (event.defaultPrevented) return;
@@ -107,25 +99,6 @@ const DialogContent = React.forwardRef<
             ) {
               event.preventDefault();
             }
-          }}
-          onCloseAutoFocus={(event) => {
-            onCloseAutoFocus?.(event);
-            returnFocus(event);
-          }}
-          onEscapeKeyDown={(event) => {
-            onEscapeKeyDown?.(event);
-            // A dialog hears Escape before the field does. With a picker's menu open, the key
-            // is for the menu, which still closes on it.
-            const target = event.target as Element;
-            if (target.closest(OPEN_COMBOBOX)) event.preventDefault();
-          }}
-          onPointerDownOutside={(event) => {
-            onPointerDownOutside?.(event);
-            keepOpenForOtherLayers(event);
-            if (!asksBeforeClosing) keepUnsavedInput(event);
-            // As with Escape: the press is for the list, which closes as its input blurs.
-            if (pressClosesList.current) event.preventDefault();
-            pressClosesList.current = false;
           }}
           {...props}
         >

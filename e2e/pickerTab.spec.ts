@@ -1,14 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { today } from "./dates.js";
 import { logIn } from "./logIn.js";
+import { post } from "./post.js";
 
 // The UI defaults to Serbian (sr).
-
-async function post(page: Page, path: string, data: object) {
-  const response = await page.request.post(path, { data });
-  expect(response.ok()).toBe(true);
-  return response.json();
-}
 
 test("Tab leaves a picker without picking the highlighted option or creating one", async ({
   page,
