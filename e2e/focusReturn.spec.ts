@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { today } from "./dates.js";
 import { logIn } from "./logIn.js";
 import { openService } from "./openService.js";
+import { post } from "./post.js";
 
 // The UI defaults to Serbian (sr). Everything is driven from the keyboard.
 
@@ -28,10 +29,6 @@ async function escapeTo(page: Page, dialog: Locator, opener: Locator) {
   await escape(page, dialog);
   await expect(dialog).toBeHidden();
   await expect(opener).toBeFocused();
-}
-
-async function post(page: Page, path: string, data: object) {
-  return (await page.request.post(path, { data })).json();
 }
 
 test("a dialog opened from a list page gives focus back to its button", async ({ page }) => {

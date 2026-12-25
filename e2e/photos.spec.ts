@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { today } from "./dates.js";
+import { holdDeletes } from "./holdDeletes.js";
 import { logIn } from "./logIn.js";
+import { post } from "./post.js";
 
 // The UI defaults to Serbian (sr).
 
@@ -82,11 +84,9 @@ async function drop(target: Locator, files: Fixture[]) {
 async function openServiceLog(page: Page, customerName: string) {
   await logIn(page);
   await expect(page).toHaveURL("/services");
-  const post = async (path: string, data: object) =>
-    (await page.request.post(path, { data })).json();
-  const customer = await post("/api/customers", { name: customerName, phone: "0611" });
-  const device = await post("/api/devices", { model: "iPhone 12", ownerId: customer.id });
-  const service = await post("/api/services", {
+  const customer = await post(page, "/api/customers", { name: customerName, phone: "0611" });
+  const device = await post(page, "/api/devices", { model: "iPhone 12", ownerId: customer.id });
+  const service = await post(page, "/api/services", {
     customerId: customer.id,
     deviceIds: [device.id],
     date: today(),
@@ -459,7 +459,9 @@ async function postPhotoNote(page: Page, serviceId: string, text: string | null,
     body.append("photos", new Blob([photo], { type: "image/jpeg" }), "photo.jpg");
     body.append("thumbnails", new Blob([thumbnail], { type: "image/jpeg" }), "photo.jpg");
   }
-  const response = await page.request.post(`/api/services/${serviceId}/log`, { multipart: body });
+  const response = await page.request.post(`/api/services/${serviceId}/log`, {
+    multipart: body,
+  });
   expect(response.status()).toBe(201);
 }
 
@@ -956,6 +958,27 @@ test("the Add photos dialog can't be closed while its note is saving", async ({ 
   await expect(strip.getByRole("img")).toHaveCount(1);
 });
 
+test("a photo's delete button is aria-disabled, not disabled, while the delete runs", async ({
+  page,
+}) => {
+  const { drawer, serviceId } = await openServiceLog(page, "Obrad Obradović");
+  await postPhotoNote(page, serviceId, "Ekran", 1);
+  await page.reload();
+  await drawer.getByRole("tab", { name: "Dnevnik rada" }).click();
+  const release = await holdDeletes(page, "**/photos/*");
+
+  await drawer.getByRole("button", { name: "Obriši fotografiju 1" }).click();
+  const confirm = page.getByRole("dialog", { name: "Obrisati fotografiju?" });
+  await confirm.getByRole("button", { name: "Obriši" }).click();
+
+  // By attribute: under the confirmation the drawer is hidden from roles.
+  const trigger = page.locator('[aria-label="Obriši fotografiju 1"]');
+  await expect(trigger).toHaveAttribute("aria-disabled", "true");
+  await expect(trigger).not.toHaveAttribute("disabled", /.*/);
+  release();
+  await expect(trigger).toHaveCount(0);
+});
+
 test("a staff member deletes photos from a note's thumbnails and from the lightbox", async ({
   page,
 }) => {
@@ -1007,10 +1030,8 @@ test("a staff member registers a service with photos of its condition at intake,
 }) => {
   await logIn(page);
   await expect(page).toHaveURL("/services");
-  const post = async (path: string, data: object) =>
-    (await page.request.post(path, { data })).json();
-  const customer = await post("/api/customers", { name: "Dragana Dragić", phone: "0612" });
-  await post("/api/devices", {
+  const customer = await post(page, "/api/customers", { name: "Dragana Dragić", phone: "0612" });
+  await post(page, "/api/devices", {
     manufacturer: "Samsung",
     model: "Galaxy A54",
     ownerId: customer.id,

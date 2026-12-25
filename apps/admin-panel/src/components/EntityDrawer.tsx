@@ -169,7 +169,7 @@ export function DrawerSummaryRow({ label, children }: { label: string; children:
 /** A name in a drawer that opens its entity's own drawer on top. */
 export function DrawerLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" className="font-medium text-link" onClick={onClick}>
+    <button type="button" className="max-w-full text-left font-medium text-link" onClick={onClick}>
       {children}
     </button>
   );

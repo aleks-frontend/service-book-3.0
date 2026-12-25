@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { logIn } from "./logIn.js";
+import { post } from "./post.js";
 
 // The UI defaults to Serbian (sr). A phone: narrow, and touched rather than clicked.
 test.use({ viewport: { width: 375, height: 740 }, hasTouch: true });
@@ -9,11 +10,9 @@ test("the multi-device list stays open after a tapped pick, a single picker's cl
 }) => {
   await logIn(page);
   await expect(page).toHaveURL("/services");
-  const post = async (path: string, data: object) =>
-    (await page.request.post(path, { data })).json();
-  const owner = await post("/api/customers", { name: "Višnja Višić", phone: "0618" });
+  const owner = await post(page, "/api/customers", { name: "Višnja Višić", phone: "0618" });
   for (const model of ["Prvi", "Drugi"]) {
-    await post("/api/devices", { model: `Uzastopni ${model}`, ownerId: owner.id });
+    await post(page, "/api/devices", { model: `Uzastopni ${model}`, ownerId: owner.id });
   }
 
   await page.getByRole("button", { name: "Dodaj", exact: true }).tap();

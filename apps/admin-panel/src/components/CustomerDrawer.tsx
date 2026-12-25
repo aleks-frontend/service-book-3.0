@@ -154,7 +154,7 @@ function CustomerDevices({ customerId, onOpen }: { customerId: string; onOpen: O
                 className="flex w-full justify-between gap-3 px-3 py-2 text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
                 onClick={() => onOpen("device", device.id)}
               >
-                <span className="font-medium">{deviceLabel(device)}</span>
+                <span className="min-w-0 font-medium">{deviceLabel(device)}</span>
                 {device.serialNumber && (
                   <span className="truncate text-muted-foreground">{device.serialNumber}</span>
                 )}

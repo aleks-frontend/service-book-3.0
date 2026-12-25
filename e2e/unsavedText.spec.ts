@@ -160,6 +160,22 @@ test("a line's price, saved on leaving the field, doesn't hold the drawer open",
   await expect(drawer).toBeHidden();
 });
 
+test("in Add a line, switching between work and sale counts as unsaved", async ({ page }) => {
+  const { drawer } = await openService(page, "Gara Garić");
+  const open = drawer.getByRole("button", { name: "Dodaj stavku" });
+  const dialog = page.getByRole("dialog", { name: "Dodavanje stavke" });
+
+  await open.click();
+  await dialog.getByRole("button", { name: "Prodaja" }).click();
+  await clickOutside(page);
+  await expectOpen(dialog);
+
+  // Switched back to what it opened with.
+  await dialog.getByRole("button", { name: "Rad", exact: true }).click();
+  await clickOutside(page);
+  await expect(dialog).toBeHidden();
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 375, height: 740 }, hasTouch: true });
 

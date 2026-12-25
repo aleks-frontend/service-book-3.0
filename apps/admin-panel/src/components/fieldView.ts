@@ -1,3 +1,6 @@
+/** The class on a picker's outermost element, around its control and its list. */
+export const PICKER_FIELD = "picker-field";
+
 /** The part of the window a field shows in: between a dialog's header and footer, say. */
 export function viewOf(field: Element) {
   let { parentElement: scroller } = field;
@@ -17,8 +20,7 @@ export function viewOf(field: Element) {
  */
 export function scrollsFieldAway({ target }: Event) {
   // react-select asks this of every picker; the open one is the one with focus.
-  const listId = document.activeElement?.getAttribute("aria-controls");
-  const field = listId && document.getElementById(listId)?.parentElement?.parentElement;
+  const field = document.activeElement?.closest(`.${PICKER_FIELD}`);
   // Only a scroll of something around the field moves it; the list's own scroll does not.
   if (!field || !(target instanceof Node) || !target.contains(field)) return false;
   const view = viewOf(field);

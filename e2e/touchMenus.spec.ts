@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { today } from "./dates.js";
 import { logIn } from "./logIn.js";
+import { post } from "./post.js";
 
 // The UI defaults to Serbian (sr). A phone: narrow, and touched rather than clicked.
 test.use({ viewport: { width: 375, height: 740 }, hasTouch: true });
@@ -9,14 +10,12 @@ test.use({ viewport: { width: 375, height: 740 }, hasTouch: true });
 async function openServicesWithTwo(page: Page) {
   await logIn(page);
   await expect(page).toHaveURL("/services");
-  const post = async (path: string, data: object) =>
-    (await page.request.post(path, { data })).json();
-  const customer = await post("/api/customers", { name: "Dodir Dodirić", phone: "0601" });
-  const device = await post("/api/devices", { model: "Pixel 9", ownerId: customer.id });
+  const customer = await post(page, "/api/customers", { name: "Dodir Dodirić", phone: "0601" });
+  const device = await post(page, "/api/devices", { model: "Pixel 9", ownerId: customer.id });
   const service = { customerId: customer.id, deviceIds: [device.id], date: today() };
   const numbers: string[] = [
-    (await post("/api/services", service)).number,
-    (await post("/api/services", service)).number,
+    (await post(page, "/api/services", service)).number,
+    (await post(page, "/api/services", service)).number,
   ];
   await page.reload();
   return numbers;

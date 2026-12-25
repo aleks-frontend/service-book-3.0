@@ -82,6 +82,8 @@ export function PhotoThumbnails({
   } | null>(null);
 
   function askToDelete(photo: Photo, lightboxIndex: number | null) {
+    // The triggers are only `aria-disabled` meanwhile, so focus stays on them.
+    if (deletePhoto.isPending) return;
     setConfirming({ photo, lightboxIndex });
     // The confirmation is a dialog of its own, which the lightbox would cover.
     setIndex(-1);
@@ -154,9 +156,9 @@ export function PhotoThumbnails({
               {!compact && (
                 <button
                   type="button"
-                  className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full border bg-card text-foreground hover:border-foreground disabled:opacity-50"
+                  className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full border bg-card text-foreground hover:border-foreground aria-disabled:cursor-default aria-disabled:opacity-50"
                   aria-label={t("Delete photo {{n}}", { n: n + 1 })}
-                  disabled={deletePhoto.isPending}
+                  aria-disabled={deletePhoto.isPending}
                   onClick={() => askToDelete(photo, null)}
                 >
                   <X className="h-3 w-3" aria-hidden />
@@ -189,7 +191,7 @@ export function PhotoThumbnails({
               key="delete"
               label="Delete photo"
               icon={Trash2}
-              disabled={deletePhoto.isPending}
+              aria-disabled={deletePhoto.isPending}
               onClick={() => askToDelete(photos[index], index)}
             />,
             "close",
