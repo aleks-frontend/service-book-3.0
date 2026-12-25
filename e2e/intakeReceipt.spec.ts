@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { dataUrl, IMAGES, readDownload } from "./documents.js";
 import { STAFF } from "./env.js";
 import { logIn } from "./logIn.js";
+import { openService } from "./openService.js";
 
 // The UI defaults to Serbian (sr).
 
@@ -156,4 +157,39 @@ test("creating a service offers its intake receipt", async ({ page }) => {
   const receipt = await readDownload(await download);
   expect(receipt.text).toContain("Ime Milica Jovanović");
   expect(receipt.text).toContain("Ne pali se");
+});
+
+test("focus stays on Print, which opens nothing, while the document is generated", async ({
+  page,
+}) => {
+  const { drawer } = await openService(page, "Fokus Štampe");
+  // Holds the document back, so it is still being generated while the keyboard is checked.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/settings", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const print = drawer.getByRole("button", { name: "Štampa" });
+  const menu = page.getByRole("menu");
+
+  await print.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Prijemnica" })).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  await expect(print).toBeDisabled();
+  await expect(print).toBeFocused();
+  for (const key of ["Enter", "Space", "ArrowDown"]) {
+    await page.keyboard.press(key);
+    await expect(menu).toBeHidden();
+  }
+  // Forced: Playwright otherwise waits for the button to be enabled.
+  await print.click({ force: true });
+  await expect(menu).toBeHidden();
+
+  const download = page.waitForEvent("download");
+  release();
+  await download;
+  await expect(print).toBeEnabled();
+  await expect(print).toBeFocused();
 });
