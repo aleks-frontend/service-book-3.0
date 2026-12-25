@@ -176,7 +176,13 @@ test("after a delete, focus goes to a neighbour of what was deleted", async ({ p
     await post(page, "/api/customers", { name, phone: "0615" });
   }
   await page.goto("/customers");
+  // The whole list may already show both, so the row count alone doesn't say the search has
+  // run. Deleting before it has would leave it to start as the dialog closes, when the rows
+  // it is refreshing can't take focus.
+  const searched = page.waitForResponse((response) => response.url().includes("search=Brisko"));
   await page.getByLabel("Pretraga mušterija").fill("Brisko");
+  await searched;
+  await expect(page.locator("main [aria-busy]")).toHaveAttribute("aria-busy", "false");
   const first = page.getByRole("row", { name: /Brisko A/ });
   const second = page.getByRole("row", { name: /Brisko B/ });
   await expect(page.getByRole("row", { name: /Brisko/ })).toHaveCount(2);
