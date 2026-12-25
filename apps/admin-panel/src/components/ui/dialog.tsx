@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { keepOpenForOtherLayers } from "./otherLayers";
 import { TABBABLE, useReturnFocus } from "./returnFocus";
+import { useKeepFocusMove } from "./useKeepFocusMove";
 import { useKeepUnsavedInput } from "./unsavedInput";
 
 const Dialog = DialogPrimitive.Root;
@@ -79,6 +80,7 @@ const DialogContent = React.forwardRef<
     // Radix reports a press outside on the click that follows it, and a picker's list has
     // closed by then, so whether it was open is noted as the backdrop is pressed.
     const pressClosesList = React.useRef(false);
+    const keepFocusMove = useKeepFocusMove();
     return (
       <DialogPortal>
         <DialogOverlay
@@ -94,6 +96,7 @@ const DialogContent = React.forwardRef<
             "fixed inset-0 z-50 m-auto flex h-fit max-h-[90dvh] w-full max-w-lg flex-col border bg-card data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-[80ms] sm:rounded-lg",
             className,
           )}
+          onBlur={keepFocusMove}
           onOpenAutoFocus={(event) => {
             onOpenAutoFocus?.(event);
             if (event.defaultPrevented) return;

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from "react";
 import { autoUpdate } from "@floating-ui/dom";
-import { components, type GroupBase, type MenuProps } from "react-select";
+import { components, type GroupBase, type MenuListProps, type MenuProps } from "react-select";
 import { viewOf } from "./fieldView";
 
 const MAX_HEIGHT = 256;
@@ -50,4 +50,14 @@ export function FittedMenu<Option, IsMulti extends boolean>(
 
   // react-select's own ref is left out, so it doesn't measure the menu too.
   return <components.Menu {...props} innerRef={setMenu} />;
+}
+
+/**
+ * A picker's scrolling list, left out of the tab order: the browser would otherwise let
+ * Tab into a box that scrolls, and the list is gone as soon as the field blurs.
+ */
+export function UntabbableMenuList<Option, IsMulti extends boolean>(
+  props: MenuListProps<Option, IsMulti, GroupBase<Option>>,
+) {
+  return <components.MenuList {...props} innerProps={{ ...props.innerProps, tabIndex: -1 }} />;
 }
