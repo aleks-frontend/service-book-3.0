@@ -26,14 +26,17 @@ test("language and theme can be changed from the mobile menu with the keyboard a
   await expect(theme).toBeChecked();
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
 
+  // A menu moves focus a tick after the key, so each step waits for it to land before the
+  // next key: one pressed sooner starts from where focus was, and can overshoot.
   await page.keyboard.press("Home");
+  await expect(menu.getByRole("menuitem", { name: "Servisi" })).toBeFocused();
+  for (const name of ["Mušterije", "Uređaji", "Usluge", "Statistika", "Podešavanja"]) {
+    await page.keyboard.press("ArrowDown");
+    await expect(menu.getByRole("menuitem", { name })).toBeFocused();
+  }
   for (const name of ["Srpski", "Magyar"]) {
-    const item = menu.getByRole("menuitemradio", { name });
-    for (let i = 0; i < 10; i++) {
-      if (await item.evaluate((el) => el === document.activeElement)) break;
-      await page.keyboard.press("ArrowDown");
-    }
-    await expect(item).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(menu.getByRole("menuitemradio", { name })).toBeFocused();
   }
   await page.keyboard.press("Space");
   await expect(menu.getByRole("menuitemradio", { name: "Magyar" })).toBeChecked();
