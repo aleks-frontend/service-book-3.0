@@ -133,6 +133,13 @@ export function ServiceForm({
     );
   }
 
+  // Text fields are told apart by the dialog; picks and photos aren't typed.
+  const hasUnsavedPicks =
+    customer?.id !== service?.customer.id ||
+    devices.map(({ id }) => id).join() !== (service?.devices ?? []).map(({ id }) => id).join() ||
+    !!intakeNotePhotos?.photos.length ||
+    !!intakeNotePhotos?.processing;
+
   return (
     <>
       <form
@@ -141,6 +148,7 @@ export function ServiceForm({
         noValidate
         autoComplete="off"
         className="space-y-4"
+        data-unsaved={hasUnsavedPicks}
       >
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">

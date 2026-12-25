@@ -58,6 +58,13 @@ export function PhotoThumbnails({
     [compact, measureList],
   );
   const controller = useRef<ControllerRef>(null);
+  // The tile the viewer was opened from. The viewer remembers it itself, except once it
+  // has made way for the delete confirmation and come back.
+  const openedFrom = useRef<HTMLButtonElement | null>(null);
+  function view(n: number, tileButton: HTMLButtonElement) {
+    openedFrom.current = tileButton;
+    setIndex(n);
+  }
   const [index, setIndex] = useState(-1);
   const open = index >= 0;
   const alt = (n: number) => t("Photo {{n}}", { n: n + 1 });
@@ -75,6 +82,8 @@ export function PhotoThumbnails({
   } | null>(null);
 
   function askToDelete(photo: Photo, lightboxIndex: number | null) {
+    // The triggers are only `aria-disabled` meanwhile, so focus stays on them.
+    if (deletePhoto.isPending) return;
     setConfirming({ photo, lightboxIndex });
     // The confirmation is a dialog of its own, which the lightbox would cover.
     setIndex(-1);
@@ -119,7 +128,7 @@ export function PhotoThumbnails({
                 tile,
               )}
               aria-label={t("Show older photos ({{n}})", { n: hidden })}
-              onClick={() => setIndex(hidden - 1)}
+              onClick={(event) => view(hidden - 1, event.currentTarget)}
             >
               +{hidden}
             </button>
@@ -133,7 +142,7 @@ export function PhotoThumbnails({
               <button
                 type="button"
                 className="block rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() => setIndex(n)}
+                onClick={(event) => view(n, event.currentTarget)}
               >
                 <img
                   src={thumbnailUrl(photo.id)}
@@ -147,9 +156,9 @@ export function PhotoThumbnails({
               {!compact && (
                 <button
                   type="button"
-                  className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full border bg-card text-foreground hover:border-foreground disabled:opacity-50"
+                  className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full border bg-card text-foreground hover:border-foreground aria-disabled:cursor-default aria-disabled:opacity-50"
                   aria-label={t("Delete photo {{n}}", { n: n + 1 })}
-                  disabled={deletePhoto.isPending}
+                  aria-disabled={deletePhoto.isPending}
                   onClick={() => askToDelete(photo, null)}
                 >
                   <X className="h-3 w-3" aria-hidden />
@@ -163,7 +172,11 @@ export function PhotoThumbnails({
         open={open}
         index={Math.max(index, 0)}
         close={() => setIndex(-1)}
-        on={{ view: ({ index }) => setIndex(index) }}
+        on={{
+          view: ({ index }) => setIndex(index),
+          // After the viewer's own hand-back, which this overrules.
+          exited: () => setTimeout(() => openedFrom.current?.focus()),
+        }}
         controller={{ ref: controller }}
         slides={photos.map((photo, n) => ({
           src: photoUrl(photo.id),
@@ -178,7 +191,7 @@ export function PhotoThumbnails({
               key="delete"
               label="Delete photo"
               icon={Trash2}
-              disabled={deletePhoto.isPending}
+              aria-disabled={deletePhoto.isPending}
               onClick={() => askToDelete(photos[index], index)}
             />,
             "close",

@@ -166,7 +166,7 @@ export function ServiceLines({ service }: ServiceLinesProps) {
                     className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
                     aria-label={line.type === "WORK" ? t("Work") : t("Sale")}
                   />
-                  <span className="flex-1 text-sm font-medium">{line.label}</span>
+                  <span className="min-w-0 flex-1 text-sm font-medium">{line.label}</span>
                   <div className="flex shrink-0 gap-0.5">
                     <Button
                       variant="ghost"
@@ -191,10 +191,11 @@ export function ServiceLines({ service }: ServiceLinesProps) {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-7 w-7"
+                      className="h-7 w-7 aria-disabled:cursor-default aria-disabled:opacity-50"
                       aria-label={t("Remove line")}
-                      disabled={remove.isPending}
-                      onClick={() => remove.mutate(line.id)}
+                      // Not `disabled`, which would drop focus from the button.
+                      aria-disabled={remove.isPending}
+                      onClick={() => !remove.isPending && remove.mutate(line.id)}
                     >
                       <Trash2 className="h-4 w-4 text-destructive" aria-hidden />
                     </Button>
@@ -207,6 +208,8 @@ export function ServiceLines({ service }: ServiceLinesProps) {
                     min={1}
                     step={1}
                     aria-label={t("Quantity")}
+                    // Saved as the field loses focus.
+                    data-unsaved={false}
                     aria-invalid={parseQuantity(quantityText) === null}
                     className={cn(
                       "h-8 w-20",
@@ -224,6 +227,8 @@ export function ServiceLines({ service }: ServiceLinesProps) {
                     min={0}
                     step={1}
                     aria-label={t("Unit price (RSD)")}
+                    // Saved as the field loses focus.
+                    data-unsaved={false}
                     aria-invalid={parsePrice(priceText) === null}
                     className={cn(
                       "h-8 w-28",
@@ -380,6 +385,8 @@ function AddLineForm({ service, isAdding, onAdd, onDone }: AddLineFormProps) {
           noValidate
           autoComplete="off"
           className="space-y-4"
+          // Unsaved once it differs from what it opened with: a pick, or the other type.
+          data-unsaved={type !== "WORK" || action !== null || device !== null}
         >
           <div className="inline-flex overflow-hidden rounded-md border border-input" role="group">
             <button

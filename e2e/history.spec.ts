@@ -1,19 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
 import { logIn } from "./logIn.js";
+import { post } from "./post.js";
 
 // The UI defaults to Serbian (sr).
 
 /** A customer with a phone of their own, brought in for service, through the API with the page's session. */
 async function customerWithService(page: Page, name: string) {
-  const post = async (path: string, data: object) =>
-    (await page.request.post(path, { data })).json();
-  const customer = await post("/api/customers", { name, phone: "0659" });
-  const device = await post("/api/devices", {
+  const customer = await post(page, "/api/customers", { name, phone: "0659" });
+  const device = await post(page, "/api/devices", {
     manufacturer: "Xiaomi",
     model: `Redmi ${name}`,
     ownerId: customer.id,
   });
-  const service = await post("/api/services", {
+  const service = await post(page, "/api/services", {
     customerId: customer.id,
     deviceIds: [device.id],
     date: "2026-03-14",

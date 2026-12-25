@@ -5,6 +5,8 @@ import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
+import { TABBABLE } from "./returnFocus";
+import { useModalContent } from "./useModalContent";
 
 const Dialog = DialogPrimitive.Root;
 
@@ -29,10 +31,6 @@ const DialogOverlay = React.forwardRef<
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
-/** What the keyboard can reach, for picking where a modal opens. */
-const TABBABLE =
-  'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
-
 /**
  * The close button leads the tab order from the header, but a modal still opens on its
  * first field or button, as it did before. Returns false when there is none.
@@ -49,45 +47,67 @@ function focusFirstAfterHeader(content: HTMLElement) {
 
 /**
  * A centred box of three rows: a `DialogHeader` and a `DialogFooter` that stay put, and a
- * `DialogBody` between them that is the only part that scrolls.
+ * `DialogBody` between them that is the only part that scrolls. A press outside doesn't
+ * close it while it holds typed, unsaved input.
  */
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, onOpenAutoFocus, onEscapeKeyDown, ...props }, ref) => (
-  <DialogPortal>
-    <DialogOverlay />
-    <DialogPrimitive.Content
-      ref={ref}
-      className={cn(
-        // Dialogs cut in: a fast fade and no scale (ADR-0005). `dvh`, so a phone's address bar can't hide the footer.
-        // Centred without a transform and without clipping, so a picker's fixed-position menu can leave the box.
-        "fixed inset-0 z-50 m-auto flex h-fit max-h-[90dvh] w-full max-w-lg flex-col border bg-card data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-[80ms] sm:rounded-lg",
-        className,
-      )}
-      onOpenAutoFocus={(event) => {
-        onOpenAutoFocus?.(event);
-        if (event.defaultPrevented) return;
-        if (
-          event.currentTarget instanceof HTMLElement &&
-          focusFirstAfterHeader(event.currentTarget)
-        ) {
-          event.preventDefault();
-        }
-      }}
-      onEscapeKeyDown={(event) => {
-        onEscapeKeyDown?.(event);
-        // A dialog hears Escape before the field does. With a picker's menu open, the key
-        // is for the menu, which still closes on it.
-        const target = event.target as Element;
-        if (target.closest('[role="combobox"][aria-expanded="true"]')) event.preventDefault();
-      }}
-      {...props}
-    >
-      {children}
-    </DialogPrimitive.Content>
-  </DialogPortal>
-));
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+    /** True when closing asks before discarding, so a press outside may always try to. */
+    asksBeforeClosing?: boolean;
+  }
+>(
+  (
+    {
+      className,
+      children,
+      asksBeforeClosing,
+      onOpenAutoFocus,
+      onBlur,
+      onEscapeKeyDown,
+      onPointerDownOutside,
+      onCloseAutoFocus,
+      ...props
+    },
+    forwardedRef,
+  ) => {
+    const { overlayProps, contentProps } = useModalContent(forwardedRef, {
+      asksBeforeClosing,
+      onBlur,
+      onEscapeKeyDown,
+      onPointerDownOutside,
+      onCloseAutoFocus,
+    });
+    return (
+      <DialogPortal>
+        <DialogOverlay {...overlayProps} />
+        <DialogPrimitive.Content
+          {...contentProps}
+          className={cn(
+            // Dialogs cut in: a fast fade and no scale (ADR-0005). `dvh`, so a phone's address bar can't hide the footer.
+            // Centred without a transform and without clipping, so a picker's fixed-position menu can leave the box.
+            // `break-words`: text from the database wraps, even a single long word.
+            "fixed inset-0 z-50 m-auto flex h-fit max-h-[90dvh] w-full max-w-lg flex-col break-words border bg-card data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-[80ms] sm:rounded-lg",
+            className,
+          )}
+          onOpenAutoFocus={(event) => {
+            onOpenAutoFocus?.(event);
+            if (event.defaultPrevented) return;
+            if (
+              event.currentTarget instanceof HTMLElement &&
+              focusFirstAfterHeader(event.currentTarget)
+            ) {
+              event.preventDefault();
+            }
+          }}
+          {...props}
+        >
+          {children}
+        </DialogPrimitive.Content>
+      </DialogPortal>
+    );
+  },
+);
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 
 /**

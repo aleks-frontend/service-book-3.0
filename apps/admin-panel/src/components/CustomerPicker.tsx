@@ -107,7 +107,7 @@ export function CustomerPicker({
       isClearable
       isDisabled={disabled}
       placeholder={placeholder}
-      {...selectMenuProps(isFetching)}
+      {...selectMenuProps<Option, false>()}
       noOptionsMessage={() => t("No customers match your search.")}
       loadingMessage={() => t("Loading…")}
       unstyled

@@ -1,18 +1,20 @@
+import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { LogOut, Menu } from "lucide-react";
 import { CompanyLogo } from "./CompanyLogo";
-import { LanguageSwitcher } from "./LanguageSwitcher";
+import { LanguageMenuItems, LanguageSwitcher } from "./LanguageSwitcher";
 import { Logo } from "./Logo";
 import { ServiceReportOfferProvider } from "./ServiceReportOfferProvider";
-import { ThemeToggle } from "./ThemeToggle";
+import { ThemeMenuItem, ThemeToggle } from "./ThemeToggle";
 import { Button } from "./ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { cn } from "@/lib/utils";
@@ -28,10 +30,23 @@ export const NAV_ITEMS = [
   { to: "/settings", labelKey: "Settings" },
 ] as const;
 
+// Tailwind's `lg`, where the navigation bar replaces the menu.
+const wideScreen = window.matchMedia("(min-width: 1024px)");
+
 export function AppLayout() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { data: me } = useMeQuery();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // The menu's trigger is hidden on a wide screen, so an open menu would be left floating.
+  useEffect(() => {
+    const closeWhenWide = (event: MediaQueryListEvent) => {
+      if (event.matches) setMenuOpen(false);
+    };
+    wideScreen.addEventListener("change", closeWhenWide);
+    return () => wideScreen.removeEventListener("change", closeWhenWide);
+  }, []);
 
   async function handleLogOut() {
     const { error } = await signOut();
@@ -90,7 +105,7 @@ export function AppLayout() {
               {t("Log out")}
             </Button>
 
-            <DropdownMenu>
+            <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="icon" className="lg:hidden" aria-label={t("Menu")}>
                   <Menu className="h-5 w-5" />
@@ -102,10 +117,11 @@ export function AppLayout() {
                     <NavLink to={to}>{t(labelKey)}</NavLink>
                   </DropdownMenuItem>
                 ))}
-                <div className="flex gap-1 px-2 py-2 sm:hidden">
-                  <LanguageSwitcher />
-                  <ThemeToggle />
-                </div>
+                <DropdownMenuSeparator className="sm:hidden" />
+                <LanguageMenuItems className="sm:hidden" />
+                <DropdownMenuSeparator className="sm:hidden" />
+                <ThemeMenuItem className="sm:hidden" />
+                <DropdownMenuSeparator className="sm:hidden" />
                 <DropdownMenuItem onSelect={handleLogOut} className="cursor-pointer sm:hidden">
                   {t("Log out")}
                 </DropdownMenuItem>

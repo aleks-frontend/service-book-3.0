@@ -1,11 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { logIn } from "./logIn.js";
+import { post } from "./post.js";
 
 // The UI defaults to Serbian (sr).
-
-async function post(page: Page, path: string, data: object) {
-  return (await page.request.post(path, { data })).json();
-}
 
 async function confirmDelete(page: Page, title: string) {
   await page
